@@ -29,8 +29,8 @@ const error = ref<string | null>(null)
 onMounted(async () => {
   try {
     await initOidc()
-    await completeOidcCallback()
-    router.replace('/')
+    const { returnTo } = await completeOidcCallback()
+    router.replace(returnTo ?? '/')
   } catch (error_) {
     error.value = (error_ as Error).message
   } finally {

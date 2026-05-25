@@ -1,6 +1,6 @@
 <template>
   <!-- Full-screen documentation iframe (compose/prod only) -->
-  <iframe v-if="iframeSrc && !isDev" class="docs-frame" :src="iframeSrc" />
+  <iframe v-if="iframeSrc && !isDev" :key="iframeKey" class="docs-frame" :src="iframeSrc" />
 
   <!--
     Transparent shield placed over the iframe during drag.
@@ -104,7 +104,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, type ResolveResult, type VersionInfo } from '@/api'
-import { token } from '@/auth'
+import { ensureValidToken, token } from '@/auth'
 import BuildMeta from '@/components/BuildMeta.vue'
 
 const { t } = useI18n()
@@ -125,6 +125,10 @@ const fallbackUsed = ref(false)
 const expanded = ref(true)
 const isDev = import.meta.env.DEV
 const dragging = ref(false)
+// Incrementing this key forces Vue to recreate the iframe element,
+// which is needed after a silent token renewal so nginx issues a
+// fresh auth_request with the updated session cookie.
+const iframeKey = ref(0)
 // v-card is a component; access the root DOM element via .$el.
 const panelEl = ref<{ $el: HTMLElement } | null>(null)
 const defaultTitle = document.title
@@ -297,9 +301,33 @@ function onLocaleChange(loc: string) {
   router.push(path)
 }
 
+/**
+ * Called whenever the browser tab becomes visible.
+ *
+ * Checks whether the access token is still valid and attempts
+ * a silent OIDC renewal when it is not.  If the token changes
+ * (renewal succeeded) the iframe is reloaded so that nginx
+ * issues a fresh auth_request with the updated session cookie.
+ * If silent renewal also fails, ``ensureValidToken`` triggers a
+ * full authorization-code redirect with the current URL saved
+ * as the post-login destination.
+ */
+async function onVisibilityChange() {
+  if (document.visibilityState !== 'visible') return
+  const previousToken = token.value
+  const returnTo = window.location.pathname + window.location.search
+  await ensureValidToken(returnTo)
+  // If the token was renewed silently, reload the iframe so the
+  // refreshed session cookie is sent on the next auth_request.
+  if (token.value !== null && token.value !== previousToken) {
+    iframeKey.value += 1
+  }
+}
+
 onMounted(async () => {
   updatePageTitle(selectedVersion.value)
   window.addEventListener('resize', clampPanel)
+  document.addEventListener('visibilitychange', onVisibilityChange)
   try {
     versions.value = await api.listVersions(namespace, project, token.value)
   } catch (error_) {
@@ -324,6 +352,7 @@ watch(
 
 onUnmounted(() => {
   window.removeEventListener('resize', clampPanel)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
   stopDrag()
   document.title = defaultTitle
 })
