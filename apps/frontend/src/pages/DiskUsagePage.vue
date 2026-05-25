@@ -163,8 +163,8 @@ async function load() {
   error.value = null
   try {
     groups.value = await api.getDiskUsage(token.value)
-  } catch (err) {
-    error.value = (err as Error).message
+  } catch (error_) {
+    error.value = (error_ as Error).message
   } finally {
     loading.value = false
   }

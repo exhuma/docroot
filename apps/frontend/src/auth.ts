@@ -221,11 +221,60 @@ export async function trySigninSilent(): Promise<void> {
  *
  * Redirects the browser to the configured identity provider.
  * ``initOidc`` must have been called first.
+ *
+ * @param returnTo - Optional path to restore after the callback
+ *   completes.  Stored as OIDC state and read by
+ *   ``completeOidcCallback``.
  */
-export async function loginWithOidc(): Promise<void> {
+export async function loginWithOidc(
+  returnTo?: string,
+): Promise<void> {
   if (_userManager) {
-    await _userManager.signinRedirect()
+    const args = returnTo ? { state: { returnTo } } : undefined
+    await _userManager.signinRedirect(args)
   }
+}
+
+/**
+ * Ensure a valid, non-expired access token is present.
+ *
+ * Designed to be called when the browser tab regains focus
+ * after a potentially long idle period.  The function checks
+ * whether the current token is absent or expired and, when
+ * OIDC is configured:
+ *
+ * 1. Attempts a silent token renewal via the IDP.
+ * 2. If silent renewal fails, triggers a full
+ *    authorization-code redirect so the user can
+ *    re-authenticate, then returns to ``returnTo``.
+ *
+ * The function is a no-op when:
+ * - The token is still valid, or
+ * - OIDC is not configured (manual-token mode).
+ *
+ * @param returnTo - URL path to restore after a full
+ *   redirect; defaults to the current
+ *   ``window.location.pathname``.
+ */
+export async function ensureValidToken(
+  returnTo?: string,
+): Promise<void> {
+  const valid = token.value && !isTokenExpired(token.value)
+  if (valid) {
+    return
+  }
+  if (!_userManager) {
+    return
+  }
+  try {
+    await _userManager.signinSilent()
+    // addUserLoaded event updates token.value on success.
+    return
+  } catch {
+    // Silent renewal failed; fall through to a full redirect.
+  }
+  const target = returnTo ?? window.location.pathname
+  await _userManager.signinRedirect({ state: { returnTo: target } })
 }
 
 /**
@@ -235,15 +284,28 @@ export async function loginWithOidc(): Promise<void> {
  * authorization code for tokens, updates reactive state, and
  * creates the session cookie.
  *
- * @returns The subject (``sub``) claim of the received token.
+ * @returns An object with the ``sub`` claim and an optional
+ *   ``returnTo`` path extracted from OIDC state (set by
+ *   ``loginWithOidc`` or ``ensureValidToken``).
  */
-export async function completeOidcCallback(): Promise<string> {
+export async function completeOidcCallback(): Promise<{
+  sub: string
+  returnTo?: string
+}> {
   if (!_userManager) {
     throw new Error('OIDC not initialised')
   }
   const user = await _userManager.signinRedirectCallback()
   // State (token + currentUser) is updated via the addUserLoaded event.
-  return user.profile.sub
+  const st = user.state
+  const returnTo =
+    st !== null &&
+    typeof st === 'object' &&
+    'returnTo' in (st as object) &&
+    typeof (st as { returnTo?: unknown }).returnTo === 'string'
+      ? (st as { returnTo: string }).returnTo
+      : undefined
+  return { sub: user.profile.sub, returnTo }
 }
 
 /**

@@ -7,7 +7,7 @@
     <v-card :title="t('manageRefsTitle', { version })">
       <v-card-text>
         <!-- Existing refs pointing to this version -->
-        <div v-if="currentRefs.length" class="mb-4">
+        <div v-if="currentRefs.length > 0" class="mb-4">
           <div class="text-subtitle-2 mb-2">{{ t('assignedRefs') }}</div>
           <v-chip
             v-for="ref in currentRefs"
@@ -22,7 +22,7 @@
           </v-chip>
         </div>
 
-        <v-divider v-if="currentRefs.length" class="mb-4" />
+        <v-divider v-if="currentRefs.length > 0" class="mb-4" />
 
         <!-- Assign an existing ref to this version -->
         <div class="text-subtitle-2 mb-2">{{ t('assignRef') }}</div>
@@ -135,8 +135,8 @@ async function onAssign() {
     await loadRefs()
     newRefName.value = ''
     selectedExisting.value = null
-  } catch (err) {
-    errorMsg.value = (err as Error).message
+  } catch (error_) {
+    errorMsg.value = (error_ as Error).message
   } finally {
     loading.value = false
   }
@@ -149,8 +149,8 @@ async function onDeleteRef(refName: string) {
     await api.deleteRef(props.namespace, props.project, refName, props.token)
     emit('updated')
     await loadRefs()
-  } catch (err) {
-    errorMsg.value = (err as Error).message
+  } catch (error_) {
+    errorMsg.value = (error_ as Error).message
   } finally {
     loading.value = false
   }
