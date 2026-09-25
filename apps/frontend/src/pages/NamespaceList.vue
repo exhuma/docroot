@@ -4,11 +4,7 @@
     <v-toolbar-title>{{ t('namespaces') }}</v-toolbar-title>
     <v-spacer />
     <v-btn icon="mdi-help-circle-outline" :title="t('userManual')" :to="'/manual'" />
-    <v-btn
-      icon="mdi-chart-pie"
-      :title="t('diskUsage')"
-      :to="'/disk-usage'"
-    />
+    <v-btn icon="mdi-chart-pie" :title="t('diskUsage')" :to="'/disk-usage'" />
     <v-select
       v-model="uiLocale"
       class="mr-2"
@@ -19,6 +15,9 @@
       style="max-width: 120px"
       variant="outlined"
     />
+    <v-btn class="mr-2" color="primary" prepend-icon="mdi-plus" @click="createDialog = true">
+      {{ t('create') }}
+    </v-btn>
     <AuthBar />
     <v-progress-linear v-if="loading" absolute color="primary" indeterminate location="bottom" />
   </v-app-bar>
@@ -80,10 +79,6 @@
     <v-alert v-if="!isAuthenticated()" class="mt-4" density="compact" type="info" variant="tonal">
       {{ t('hiddenNamespacesNotice') }}
     </v-alert>
-
-    <v-btn class="mt-4" color="primary" prepend-icon="mdi-plus" @click="createDialog = true">
-      {{ t('create') }}
-    </v-btn>
   </v-container>
 
   <v-dialog v-model="createDialog" max-width="400">
