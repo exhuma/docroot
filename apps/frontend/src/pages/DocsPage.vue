@@ -23,6 +23,16 @@
     </v-alert>
   </div>
 
+  <!--
+    Floating breadcrumb trail, top-left, above the iframe.
+    Kept separate from the version-switcher panel's toolbar below
+    (which is also a drag handle) so breadcrumb clicks can never be
+    swallowed by the panel's mousedown-based drag detection.
+  -->
+  <v-sheet class="docs-breadcrumb-overlay" elevation="8" rounded="sm">
+    <Breadcrumbs />
+  </v-sheet>
+
   <!-- Error shown floating when iframe cannot load -->
   <div v-if="error" class="docs-error-overlay">
     <v-alert type="error">
@@ -105,6 +115,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, type ResolveResult, type VersionInfo } from '@/api'
 import { ensureValidToken, token } from '@/auth'
+import Breadcrumbs from '@/components/Breadcrumbs.vue'
 import BuildMeta from '@/components/BuildMeta.vue'
 
 const { t } = useI18n()
@@ -399,6 +410,19 @@ onUnmounted(() => {
 .docs-dev-notice__alert {
   max-width: 600px;
   width: 100%;
+}
+
+/**
+   * Breadcrumb trail anchored top-left, above the iframe (0) but
+   * below the error overlay (10000) and Vuetify's teleported
+   * overlay layer (~2000).
+   */
+.docs-breadcrumb-overlay {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 10;
+  padding: 0 8px;
 }
 
 /** Toolbar cursor switches to grabbing while dragging. */
