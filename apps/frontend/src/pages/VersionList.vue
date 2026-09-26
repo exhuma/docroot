@@ -12,6 +12,8 @@
   </v-app-bar>
 
   <v-container>
+    <Breadcrumbs class="mb-2" />
+
     <v-alert v-if="error" class="mb-4" type="error">
       {{ error }}
     </v-alert>
@@ -95,6 +97,7 @@ import { useRoute } from 'vue-router'
 import { api, type VersionInfo } from '@/api'
 import { isAuthenticated, token } from '@/auth'
 import AuthBar from '@/components/AuthBar.vue'
+import Breadcrumbs from '@/components/Breadcrumbs.vue'
 import RefManageDialog from '@/components/RefManageDialog.vue'
 import UploadDialog from '@/components/UploadDialog.vue'
 

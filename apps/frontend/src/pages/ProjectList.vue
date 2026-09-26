@@ -9,6 +9,8 @@
   </v-app-bar>
 
   <v-container>
+    <Breadcrumbs class="mb-2" />
+
     <v-alert v-if="error" class="mb-4" type="error">
       {{ error }}
     </v-alert>
@@ -77,6 +79,7 @@ import { useRoute } from 'vue-router'
 import { api, type Project } from '@/api'
 import { isAuthenticated, token } from '@/auth'
 import AuthBar from '@/components/AuthBar.vue'
+import Breadcrumbs from '@/components/Breadcrumbs.vue'
 
 const { t } = useI18n()
 const route = useRoute()

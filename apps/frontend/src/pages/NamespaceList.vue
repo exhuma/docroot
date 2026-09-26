@@ -4,11 +4,7 @@
     <v-toolbar-title>{{ t('namespaces') }}</v-toolbar-title>
     <v-spacer />
     <v-btn icon="mdi-help-circle-outline" :title="t('userManual')" :to="'/manual'" />
-    <v-btn
-      icon="mdi-chart-pie"
-      :title="t('diskUsage')"
-      :to="'/disk-usage'"
-    />
+    <v-btn icon="mdi-chart-pie" :title="t('diskUsage')" :to="'/disk-usage'" />
     <v-select
       v-model="uiLocale"
       class="mr-2"
@@ -24,6 +20,8 @@
   </v-app-bar>
 
   <v-container>
+    <Breadcrumbs class="mb-2" />
+
     <v-alert v-if="error" class="mb-4" type="error">
       {{ error }}
     </v-alert>
@@ -118,6 +116,7 @@ import { api, type Namespace } from '@/api'
 import { getDisplayName, getSubject, isAuthenticated, token } from '@/auth'
 import AclDialog from '@/components/AclDialog.vue'
 import AuthBar from '@/components/AuthBar.vue'
+import Breadcrumbs from '@/components/Breadcrumbs.vue'
 import ProseContent from '@/components/ProseContent.vue'
 
 const { t, locale } = useI18n()
