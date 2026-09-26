@@ -4,6 +4,15 @@
     <v-btn icon="mdi-arrow-left" :to="`/`" />
     <v-toolbar-title> {{ namespace }} — {{ t('projects') }} </v-toolbar-title>
     <v-spacer />
+    <v-btn
+      v-if="isAuthenticated()"
+      class="mr-2"
+      color="primary"
+      prepend-icon="mdi-plus"
+      @click="createDialog = true"
+    >
+      {{ t('create') }}
+    </v-btn>
     <AuthBar />
     <v-progress-linear v-if="loading" absolute color="primary" indeterminate location="bottom" />
   </v-app-bar>
@@ -24,16 +33,6 @@
     </v-list>
 
     <v-empty-state v-else-if="!loading" :title="t('noProjects')" />
-
-    <v-btn
-      v-if="isAuthenticated()"
-      class="mt-4"
-      color="primary"
-      prepend-icon="mdi-plus"
-      @click="createDialog = true"
-    >
-      {{ t('create') }}
-    </v-btn>
   </v-container>
 
   <v-dialog v-model="createDialog" max-width="500">
