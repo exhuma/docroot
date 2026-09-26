@@ -4,21 +4,8 @@
     <v-toolbar-title>{{ t('namespaces') }}</v-toolbar-title>
     <v-spacer />
     <v-btn icon="mdi-help-circle-outline" :title="t('userManual')" :to="'/manual'" />
-    <v-btn
-      icon="mdi-chart-pie"
-      :title="t('diskUsage')"
-      :to="'/disk-usage'"
-    />
-    <v-select
-      v-model="uiLocale"
-      class="mr-2"
-      density="compact"
-      hide-details
-      :items="uiLocales"
-      :label="t('language')"
-      style="max-width: 120px"
-      variant="outlined"
-    />
+    <v-btn icon="mdi-chart-pie" :title="t('diskUsage')" :to="'/disk-usage'" />
+    <UiLanguageSelector v-model="uiLocale" class="mr-2" :languages="availableLocales" />
     <AuthBar />
     <v-progress-linear v-if="loading" absolute color="primary" indeterminate location="bottom" />
   </v-app-bar>
@@ -119,10 +106,10 @@ import { getDisplayName, getSubject, isAuthenticated, token } from '@/auth'
 import AclDialog from '@/components/AclDialog.vue'
 import AuthBar from '@/components/AuthBar.vue'
 import ProseContent from '@/components/ProseContent.vue'
+import UiLanguageSelector from '@/components/UiLanguageSelector.vue'
 
-const { t, locale } = useI18n()
+const { t, locale, availableLocales } = useI18n()
 
-const uiLocales = ['en', 'fr', 'de']
 const uiLocale = ref(locale.value)
 
 watch(uiLocale, (v) => {
