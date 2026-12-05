@@ -15,6 +15,7 @@ from app.dependencies import (
     get_acl,
     get_storage,
     require_browse,
+    require_path_segment,
     require_write,
 )
 from app.schemas import RefIn, RefOut
@@ -92,6 +93,7 @@ async def set_ref(
     :param storage: Storage instance (injected).
     :param acl: ACL cache instance (injected).
     :returns: The updated ref.
+    :raises 400: If the ref name is ``.`` or ``..``.
     :raises 404: If the namespace, project, or version is not
         found.
     """
@@ -100,6 +102,7 @@ async def set_ref(
     if not storage.project_exists(namespace, project):
         raise HTTPException(status_code=404, detail="Project not found")
     require_write(namespace, storage, acl, auth)
+    require_path_segment(ref, "ref")
     versions = storage.list_versions(namespace, project)
     if body.version not in versions:
         raise HTTPException(status_code=404, detail="Version not found")
