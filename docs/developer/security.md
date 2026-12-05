@@ -106,6 +106,10 @@ the header path.
   the raw `$request_uri`: nginx resolves `..`, `%2e%2e` and
   `%2F` before it matches a location, so the first segment of
   the raw path can name another namespace than the one served.
+- `GET /api/auth` rejects (400) an `X-Original-URI` that still
+  contains `.` or `..` segments or percent-encoded dots or
+  slashes.  A proxy that forwards the raw path then fails
+  closed instead of authorizing the wrong namespace.
 - nginx rejects a request with 400 when its decoded path
   contains control characters, so the path cannot inject
   headers into the auth subrequest.
