@@ -65,6 +65,12 @@ the header path.
 
 - Accept ZIP uploads only when namespace/project authorization is valid.
 - Reject traversal paths and symlink entries in ZIP archives.
+- Reject (400) version, locale and ref names that are not a
+  single path segment: empty, `.`, `..`, or containing `/` or a
+  NUL byte.  Such a name would write into another namespace, or
+  create a ref that serves another namespace's docs under this
+  namespace's ACL.  This applies to uploads and to
+  `PUT .../refs/{ref}`.
 - Require top-level `index.html` in archive content.
 - Enforce extraction size and file-count limits.
 - Ignore uploaded `metadata.toml`; generate metadata server-side.

@@ -5,7 +5,10 @@ Seeds a public and a private namespace through the API, then
 requests documentation URLs through nginx, anonymously and with a
 ``session`` cookie, and compares each status code with the expected
 one.  The traversal rows check that nginx authorizes the namespace
-it serves, not the first segment of the raw request path.
+it serves, not the first segment of the raw request path.  The last
+row uploads to the public namespace with a version name that climbs
+into the private one; the API must reject it, or the new ref would
+serve private docs under the public ACL.
 
 Usage::
 
@@ -167,6 +170,36 @@ def _rows(public: str, private: str) -> list[tuple[str, bool, int]]:
     return rows
 
 
+def _plant_ref(base_url: str, token: str, public: str, private: str) -> int:
+    """Try to upload a ref in *public* that points into *private*.
+
+    :param base_url: Stack origin.
+    :param token: JWT with write access to *public*.
+    :param public: Slug of the publicly readable namespace.
+    :param private: Slug of the private namespace.
+    :returns: HTTP status of the upload; 400 when it is rejected.
+    """
+    version = f"../../../../{private}/projects/{PROJECT}/versions/1.0"
+    body, content_type = _upload_body(version, "zz", "planted")
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": content_type}
+    path = f"/api/namespaces/{public}/projects/{PROJECT}/upload"
+    return _request(base_url, "POST", path, headers, body)
+
+
+def _report(expected: int, actual: int, who: str, what: str) -> int:
+    """Print one matrix row and return 1 if it failed, else 0.
+
+    :param expected: Expected status code.
+    :param actual: Observed status code.
+    :param who: Credentials used for the request.
+    :param what: Request description, usually its path.
+    :returns: Failure count of this row.
+    """
+    verdict = "ok" if actual == expected else "FAIL"
+    print(f"{verdict:4} {expected} {actual} {who:6} {what}")
+    return int(actual != expected)
+
+
 def main() -> None:
     """Seed the probe namespaces, run the matrix and report."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -184,10 +217,10 @@ def main() -> None:
     for path, with_cookie, expected in _rows(public, private):
         headers = cookie if with_cookie else {}
         actual = _request(args.base_url, "GET", path, headers)
-        verdict = "ok" if actual == expected else "FAIL"
-        failures += verdict == "FAIL"
         who = "cookie" if with_cookie else "anon"
-        print(f"{verdict:4} {expected} {actual} {who:6} {path}")
+        failures += _report(expected, actual, who, path)
+    actual = _plant_ref(args.base_url, args.token, public, private)
+    failures += _report(400, actual, "bearer", "upload: ref into private")
     print(f"{failures} failure(s)")
     sys.exit(1 if failures else 0)
 

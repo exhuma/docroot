@@ -83,6 +83,26 @@ def require_read(
         )
 
 
+def require_path_segment(value: str, field: str) -> None:
+    """Assert that *value* names exactly one directory entry.
+
+    Version, locale and ref names become path segments under
+    ``/data``.  A separator or a dot segment would reach outside
+    the parent directory, for example into another namespace.
+
+    :param value: Client-supplied name.
+    :param field: Field name used in the error message.
+    :raises HTTPException: 400 if *value* is empty, ``.`` or
+        ``..``, or contains ``/`` or a NUL byte.
+    """
+    if value in ("", ".", "..") or "/" in value or "\x00" in value:
+        _log.warning("Rejected %s %r: not a single path segment", field, value)
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid {field}: must be a single path segment",
+        )
+
+
 def require_browse(
     namespace: str,
     storage: FilesystemStorage,
