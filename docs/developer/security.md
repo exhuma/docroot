@@ -98,9 +98,20 @@ the header path.
 - The internal auth location (`/internal/auth`) is marked
   `internal` in nginx and cannot be accessed by external
   clients.
-- The `X-Original-URI` header carries the original request path
-  to `GET /api/auth` so it can extract the namespace and
-  evaluate the correct ACL.
+- The `X-Original-URI` header tells `GET /api/auth` which path
+  nginx matched and serves, so it can extract the namespace and
+  evaluate the correct ACL.  That path is the
+  normalised, decoded `$uri`, which each docs location saves in
+  `$docroot_auth_uri` before `auth_request` runs.  It is never
+  the raw `$request_uri`: nginx resolves `..`, `%2e%2e` and
+  `%2F` before it matches a location, so the first segment of
+  the raw path can name another namespace than the one served.
+- nginx rejects a request with 400 when its decoded path
+  contains control characters, so the path cannot inject
+  headers into the auth subrequest.
+- `scripts/probe_docs_auth.py` checks these rules end to end
+  against a running stack, including path traversal from a
+  public into a private namespace.
 - When the API server is unreachable, nginx fails closed
   (returns 500) rather than open.
 
@@ -112,4 +123,6 @@ the header path.
 - Filesystem writes are atomic and immutable.
 - Resolver is used for ref aliases and locale handling everywhere.
 - Static documentation routes are guarded by nginx
-  `auth_request` delegating to `GET /api/auth`.
+  `auth_request` delegating to `GET /api/auth`, with
+  `X-Original-URI` set from the matched `$uri`, never from
+  `$request_uri`.

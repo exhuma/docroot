@@ -59,7 +59,9 @@ The flow is:
    The subrequest inherits all incoming headers (including
    `Authorization` when present) and cookies (including the
    `session` cookie set by `POST /api/auth/session`) by default.
-   nginx also sets `X-Original-URI` to the original request path.
+   nginx also sets `X-Original-URI` to the normalised path that
+   the location matched (`$uri`, not the raw `$request_uri`), so
+   the gate evaluates the namespace that is actually served.
 4. FastAPI extracts the namespace from `X-Original-URI` and
    resolves credentials: `Authorization` header first, then the
    `session` cookie, then unauthenticated. The namespace ACL is
