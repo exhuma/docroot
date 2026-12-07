@@ -13,6 +13,13 @@ server {
 
   client_max_body_size 512m;
 
+  # Reject decoded control characters (e.g. %0D%0A) in the path.
+  # The docs locations forward the decoded path to the auth gate
+  # in a request header, where CR/LF would inject extra headers.
+  if ($uri ~ "[[:cntrl:]]") {
+    return 400;
+  }
+
   # All API requests proxied to FastAPI.
   # Rate limiting applies only when upload_limit_key is
   # non-empty (i.e. upload endpoint only).
@@ -33,6 +40,7 @@ server {
   # /{namespace}/{project}/{version}/{locale}/ (without /docs/)
   # which falls through to the static-docs location below.
   location ~ ^/[^/]+/[^/]+/docs/[^/]+/[^/]+$ {
+    set $docroot_auth_uri $uri;
     auth_request /internal/auth;
 
     root /usr/share/nginx/html;
@@ -45,6 +53,7 @@ server {
   # followed by nginx.  Must appear before the generic
   # four-segment block to match first.
   location ~ ^/([^/]+)/([^/]+)/ref/([^/]+)/([^/]+)(/.*)?$ {
+    set $docroot_auth_uri $uri;
     auth_request /internal/auth;
 
     alias /data/namespaces/$1/projects/$2/refs/$3/$4$5;
@@ -57,6 +66,7 @@ server {
   # nginx serves the file.  auth_request returns 2xx (allow),
   # 401 (unauthenticated), or 403 (forbidden).
   location ~ ^/([^/]+)/([^/]+)/([^/]+)/([^/]+)(/.*)?$ {
+    set $docroot_auth_uri $uri;
     auth_request /internal/auth;
 
     alias /data/namespaces/$1/projects/$2/versions/$3/$4$5;
@@ -65,12 +75,20 @@ server {
 
   # Internal-only location used by auth_request above.
   # Never reachable by external clients.
+  # X-Original-URI is the normalised path ($uri) that the calling
+  # location matched and maps to /data, saved there in
+  # $docroot_auth_uri: a subrequest shares its parent's variables,
+  # but its own $uri is /internal/auth.  Never send $request_uri:
+  # it is the raw path before nginx resolves "..", "%2e%2e" and
+  # "%2F", so its first segment can name another namespace than
+  # the one served.  Without the variable the header is omitted
+  # and the gate fails closed.
   location = /internal/auth {
     internal;
     proxy_pass http://${API_HOST}:${API_PORT}/api/auth;
     proxy_pass_request_body off;
     proxy_set_header Content-Length "";
-    proxy_set_header X-Original-URI $request_uri;
+    proxy_set_header X-Original-URI $docroot_auth_uri;
     proxy_set_header Host $host;
   }
 

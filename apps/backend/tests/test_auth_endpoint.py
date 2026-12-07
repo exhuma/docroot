@@ -6,6 +6,7 @@ when nginx delegates static-file authorization to FastAPI.
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.acl import AclCache
@@ -124,6 +125,102 @@ def test_spa_docs_path_extracts_correct_namespace(
     response = client.get(
         "/api/auth",
         headers={"X-Original-URI": "/myns/proj/docs/1.0/en"},
+    )
+    assert response.status_code == 200
+
+
+def _make_public_and_private(storage: FilesystemStorage) -> None:
+    """Create a public ``pubns`` and a private ``privns`` namespace.
+
+    :param storage: Storage instance to create the namespaces in.
+    """
+    storage.create_namespace("pubns", public_read=True)
+    _write_ns_toml(
+        storage.namespace_dir("pubns"),
+        "[access]\npublic_read = true\n",
+    )
+    storage.create_namespace("privns", public_read=False)
+    _write_ns_toml(
+        storage.namespace_dir("privns"),
+        "[access]\npublic_read = false\n",
+    )
+
+
+def test_ref_docs_path_extracts_correct_namespace(
+    tmp_path: Path,
+) -> None:
+    """Ensure auth check works for ref-tagged documentation URLs."""
+    client, storage = _make_client(tmp_path)
+    _make_public_and_private(storage)
+
+    response = client.get(
+        "/api/auth",
+        headers={"X-Original-URI": "/pubns/proj/ref/latest/en/"},
+    )
+    assert response.status_code == 200
+
+
+def test_private_ref_path_unauthenticated_returns_401(
+    tmp_path: Path,
+) -> None:
+    """Ensure ref URLs of a private namespace require credentials."""
+    client, storage = _make_client(tmp_path)
+    _make_public_and_private(storage)
+
+    response = client.get(
+        "/api/auth",
+        headers={"X-Original-URI": "/privns/proj/ref/latest/en/"},
+    )
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "original_uri",
+    [
+        "/pubns/../privns/proj/ref/latest/en/",
+        "/pubns/%2e%2e/privns/proj/ref/latest/en/",
+        "/pubns/%2E%2E/privns/proj/1.0/en/",
+        "/pubns/.%2e/privns/proj/ref/latest/en/",
+        "/pubns/..%2Fprivns/proj/ref/latest/en/",
+        "/pubns%2F..%2Fprivns/proj/ref/latest/en/",
+        "/./privns/proj/1.0/en/",
+        "/pubns/proj/ref/latest/en/../index.html",
+    ],
+)
+def test_non_normalised_uri_returns_400(
+    tmp_path: Path,
+    original_uri: str,
+) -> None:
+    """Ensure URIs nginx would still rewrite are rejected.
+
+    A raw path such as ``/pubns/../privns/...`` names the public
+    namespace in its first segment, but nginx serves it from the
+    private one.  The gate must not authorize such a path.
+    """
+    client, storage = _make_client(tmp_path)
+    _make_public_and_private(storage)
+
+    response = client.get(
+        "/api/auth",
+        headers={"X-Original-URI": original_uri},
+    )
+    assert response.status_code == 400
+
+
+def test_literal_percent_in_normalised_uri_is_accepted(
+    tmp_path: Path,
+) -> None:
+    """Ensure a decoded path with a literal percent sign passes.
+
+    nginx forwards the decoded path, so a file named ``100%.html``
+    arrives with a bare ``%`` that is not an encoded separator.
+    """
+    client, storage = _make_client(tmp_path)
+    _make_public_and_private(storage)
+
+    response = client.get(
+        "/api/auth",
+        headers={"X-Original-URI": "/pubns/proj/1.0/en/100%.html"},
     )
     assert response.status_code == 200
 

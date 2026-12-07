@@ -4,6 +4,7 @@ import io
 import zipfile
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.acl import AclCache
@@ -197,3 +198,72 @@ def test_upload_no_versioning_skips_conflict_check(tmp_path: Path) -> None:
     )
 
     assert response.status_code == 201
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("version", "../../../../other/projects/proj/versions/1.0"),
+        ("version", ".."),
+        ("locale", "../../../../../other/projects/proj"),
+        ("locale", "."),
+        ("ref", "../../../../other/projects/proj/refs/latest"),
+        ("ref", ".."),
+    ],
+)
+def test_upload_rejects_name_that_is_not_one_segment(
+    tmp_path: Path,
+    field: str,
+    value: str,
+) -> None:
+    """Ensure upload names that would leave their directory get 400."""
+    client, storage = _make_client(tmp_path)
+    storage.create_namespace(
+        "myns",
+        creator=_WRITER_SUBJECT,
+        public_read=True,
+    )
+
+    zip_bytes = _make_zip_bytes({"index.html": "<h1>Hello</h1>"})
+    response = client.post(
+        "/api/namespaces/myns/projects/proj/upload",
+        files={"file": ("docs.zip", zip_bytes, "application/zip")},
+        data={"version": "1.0.0", "locale": "en", field: value},
+    )
+
+    assert response.status_code == 400
+
+
+def test_upload_cannot_plant_ref_into_other_namespace(
+    tmp_path: Path,
+) -> None:
+    """Ensure an upload cannot point a ref into another namespace.
+
+    A writer of the public ``myns`` must not create a ref whose
+    target resolves to a version of the private ``victim``
+    namespace: nginx would serve it under the ``myns`` ACL.
+    """
+    client, storage = _make_client(tmp_path)
+    storage.create_namespace(
+        "myns",
+        creator=_WRITER_SUBJECT,
+        public_read=True,
+    )
+    storage.create_namespace("victim", creator="someone-else")
+    victim_version = storage.namespace_dir("victim") / "projects/p/versions/1.0"
+    (victim_version / "en").mkdir(parents=True)
+
+    zip_bytes = _make_zip_bytes({"index.html": "<h1>Hello</h1>"})
+    response = client.post(
+        "/api/namespaces/myns/projects/p/upload",
+        files={"file": ("docs.zip", zip_bytes, "application/zip")},
+        data={
+            "version": "../../../../victim/projects/p/versions/1.0",
+            "locale": "zz",
+            "ref": "planted",
+        },
+    )
+
+    assert response.status_code == 400
+    assert storage.list_refs("myns", "p") == {}
+    assert [entry.name for entry in victim_version.iterdir()] == ["en"]

@@ -208,6 +208,21 @@ def test_set_ref_unauthorized(tmp_path: Path) -> None:
     assert resp.status_code in (401, 403)
 
 
+def test_set_ref_dot_dot_name_returns_400(tmp_path: Path) -> None:
+    """Ensure PUT refs/{ref} rejects ``..`` as a ref name.
+
+    The name is sent percent-encoded because HTTP clients remove
+    literal dot segments; the server decodes it back to ``..``.
+    """
+    client, storage = _make_client(tmp_path)
+    _setup(storage)
+    resp = client.put(
+        f"/api/namespaces/{_NS}/projects/{_PROJ}/refs/%2E%2E",
+        json={"version": _VER},
+    )
+    assert resp.status_code == 400
+
+
 # ------------------------------------------------------------------
 # DELETE /api/namespaces/{ns}/projects/{proj}/refs/{ref}
 # ------------------------------------------------------------------

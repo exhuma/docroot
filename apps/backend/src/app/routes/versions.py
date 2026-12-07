@@ -22,6 +22,7 @@ from app.dependencies import (
     get_acl,
     get_storage,
     require_browse,
+    require_path_segment,
     require_write,
 )
 from app.schemas import ResolveOut, VersionOut
@@ -189,12 +190,18 @@ async def upload_version(
     :raises 404: If the namespace does not exist.
     :raises 409: If the versioning scheme conflicts with the
         stored project scheme and ``force`` is not set.
+    :raises 400: If the version, locale or ref is not a single
+        path segment.
     :raises 422: If the ZIP fails validation.
     :raises 409: If the version+locale already exists.
     """
     if not storage.namespace_exists(namespace):
         raise HTTPException(status_code=404, detail="Namespace not found")
     require_write(namespace, storage, acl, auth)
+    require_path_segment(version, "version")
+    require_path_segment(locale, "locale")
+    if ref is not None:
+        require_path_segment(ref, "ref")
     requested_versioning = versioning or ""
     if not storage.project_exists(namespace, project):
         storage.create_project(
