@@ -124,6 +124,19 @@ the header path.
   public into a private namespace.
 - When the API server is unreachable, nginx fails closed
   (returns 500) rather than open.
+- Docs of a namespace without `public_read` are sent with
+  `Cache-Control: private, no-cache`.  The browser then asks
+  nginx again before it reuses a cached page or asset, so the
+  gate runs on every view (mostly answered with a 304), and a
+  page seen before logout is not shown from the cache after it.
+  `private` also keeps shared caches from storing it.
+  `GET /api/auth` decides: it adds
+  `X-Docroot-Cache-Control: private, no-cache` to a 200 for a
+  private namespace, and each docs location sends that value as
+  `Cache-Control`.  Public docs get no `Cache-Control` and keep
+  the browser's default caching.  A page cached while its
+  namespace was public may stay in a cache after the namespace
+  becomes private.
 
 ## Security Review Checklist
 
@@ -136,3 +149,6 @@ the header path.
   `auth_request` delegating to `GET /api/auth`, with
   `X-Original-URI` set from the matched `$uri`, never from
   `$request_uri`.
+- Each docs location forwards the gate's
+  `X-Docroot-Cache-Control` as `Cache-Control`, so private docs
+  are never reused from a cache without passing the gate.

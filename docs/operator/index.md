@@ -329,6 +329,12 @@ through the ACL API described below.
 | `browsable` | Allow unauthenticated callers to list the namespace and its projects/versions without granting doc access (default `true`). |
 | Role `read` / `write` | Grant read or write access to users holding that role from the JWT. Matching is **case-insensitive**. |
 
+Docs of a namespace without `public_read` are sent with
+`Cache-Control: private, no-cache`: browsers check with Docroot
+before they show a cached page again, and shared caches don't
+store it.  Public docs keep normal caching.  If you make a public
+namespace private, copies cached while it was public may remain.
+
 :::{note}
 ACL settings are persisted in a `namespace.toml` file inside
 each namespace directory on the host.  You can inspect or edit
