@@ -58,6 +58,15 @@ class AclCache:
             self._cache[key] = (mtime, data)
             return data
 
+    def is_public_read(self, acl: dict[str, object]) -> bool:
+        """Return True if the namespace is readable without credentials.
+
+        :param acl: Parsed ACL data from :meth:`get`.
+        :returns: True if the ACL sets ``public_read = true``.
+        """
+        access = acl.get("access")
+        return isinstance(access, dict) and bool(access.get("public_read", False))
+
     def can_read(
         self,
         acl: dict[str, object],
@@ -78,7 +87,7 @@ class AclCache:
         access = acl.get("access")
         if not isinstance(access, dict):
             return False
-        if access.get("public_read", False):
+        if self.is_public_read(acl):
             return True
         creator = acl.get("creator")
         if subject and creator and subject == str(creator):

@@ -26,6 +26,9 @@ _log = get_logger(__name__)
 
 _ENCODED_DOT_OR_SLASH = ("%2e", "%2f")
 
+DOCS_CACHE_CONTROL_HEADER = "X-Docroot-Cache-Control"
+PRIVATE_DOCS_CACHE_CONTROL = "private, no-cache"
+
 
 def _extract_namespace(original_uri: str) -> str:
     """Extract the namespace segment from a static-doc URI.
@@ -65,7 +68,12 @@ async def auth_check(
     nginx calls this endpoint before serving every static
     documentation file.  The response status code controls access:
 
-    * **200** — caller is authorized; nginx serves the file.
+    * **200** — caller is authorized; nginx serves the file.  For a
+      namespace that is not publicly readable, the response carries
+      ``X-Docroot-Cache-Control: private, no-cache``.  nginx sends
+      it to the browser as ``Cache-Control``, so the browser asks
+      again before it reuses a cached page, and a page seen before
+      logging out is not shown from the cache afterwards.
     * **401** — no valid credentials; nginx returns 401.
     * **403** — credentials present but access denied; nginx
       returns 403.
@@ -83,7 +91,8 @@ async def auth_check(
     :param auth: Optional authenticated principal (injected).
     :param storage: Storage instance (injected).
     :param acl: ACL cache instance (injected).
-    :returns: Empty 200 response when access is granted.
+    :returns: Empty 200 response when access is granted, with the
+        cache policy header for a private namespace.
     :raises HTTPException: 400 if the URI header is absent,
         cannot be parsed or is not normalised; 401 / 403 if access
         is denied.
@@ -106,4 +115,7 @@ async def auth_check(
         raise HTTPException(status_code=404, detail="Namespace not found")
 
     require_read(namespace, storage, acl, auth)
-    return Response(status_code=200)
+    response = Response(status_code=200)
+    if not acl.is_public_read(acl.get(storage.namespace_dir(namespace))):
+        response.headers[DOCS_CACHE_CONTROL_HEADER] = PRIVATE_DOCS_CACHE_CONTROL
+    return response
