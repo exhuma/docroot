@@ -337,17 +337,25 @@ async function onVisibilityChange() {
   }
 }
 
-onMounted(async () => {
-  updatePageTitle(selectedVersion.value)
-  window.addEventListener('resize', clampPanel)
-  document.addEventListener('visibilitychange', onVisibilityChange)
+/** Load the version list the current token may see. */
+async function loadVersions() {
   try {
     versions.value = await api.listVersions(namespace, project, token.value)
   } catch (error_) {
     error.value = (error_ as Error).message
   }
+}
+
+onMounted(async () => {
+  updatePageTitle(selectedVersion.value)
+  window.addEventListener('resize', clampPanel)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  await loadVersions()
   await resolve()
 })
+
+// A new token may see other versions; the iframe keeps its page.
+watch(token, loadVersions)
 
 /**
  * Re-resolve whenever version or locale params change in the URL.

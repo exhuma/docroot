@@ -117,7 +117,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, type DiskUsageGroup } from '@/api'
 import { isAuthenticated, token } from '@/auth'
@@ -158,7 +158,10 @@ function usedPercent(group: DiskUsageGroup): number {
 }
 
 async function load() {
-  if (!token.value) return
+  if (!token.value) {
+    groups.value = []
+    return
+  }
   loading.value = true
   error.value = null
   try {
@@ -171,4 +174,6 @@ async function load() {
 }
 
 onMounted(load)
+
+watch(token, load)
 </script>

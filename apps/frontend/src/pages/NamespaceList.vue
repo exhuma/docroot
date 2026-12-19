@@ -209,4 +209,7 @@ function openAcl(name: string) {
 }
 
 onMounted(load)
+
+// A new token may carry other roles: show what it may see and do.
+watch(token, load)
 </script>
