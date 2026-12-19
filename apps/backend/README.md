@@ -29,6 +29,7 @@ src/
 | `DATA_ROOT` | Filesystem root (default `/data`) |
 | `OAUTH_JWKS_URL` | JWKS endpoint for JWT validation |
 | `OAUTH_AUDIENCE` | Expected token audience |
+| `OAUTH_ISSUER` | Expected token issuer (`iss`); empty disables the check |
 | `OAUTH_ROLE_EXTRACTOR` | Role extractor: `keycloak` (default) |
 | `CORS_ORIGINS` | Comma-separated allowed origins (default `*`) |
 

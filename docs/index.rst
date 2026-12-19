@@ -38,6 +38,7 @@ Create a ``docker-compose.yml`` and start the stack:
          DOCROOT_API_DATA_ROOT: /data
          DOCROOT_API_OAUTH_JWKS_URL: "https://your-idp/jwks.json"
          DOCROOT_API_OAUTH_AUDIENCE: "docroot-api"
+         DOCROOT_API_OAUTH_ISSUER: "https://your-idp"
        volumes:
          - docroot_data:/data
      web:

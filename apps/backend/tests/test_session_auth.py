@@ -24,16 +24,15 @@ from app.storage import FilesystemStorage
 
 
 @pytest.fixture
-def app_instance(tmp_path):
+def app_instance(tmp_path, dev_jwks_url):
     """Return a configured FastAPI app with dependency overrides."""
     storage = FilesystemStorage(data_root=tmp_path)
     acl = AclCache()
     # Point JWKS at the dev key file so that validate_token is
     # reachable and token format/signature errors return 401.
-    _dev_jwks = "file:///workspaces/docroot/deploy/dev/jwks.json"
     _settings = Settings(
         data_root=str(tmp_path),
-        oauth_jwks_url=_dev_jwks,
+        oauth_jwks_url=dev_jwks_url,
     )
     application = create_app(settings=_settings)
     application.dependency_overrides[get_storage] = lambda: storage

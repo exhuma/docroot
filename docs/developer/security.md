@@ -5,7 +5,8 @@ This project is a stateless OAuth2 resource server with ACL-controlled writes.
 ## Authentication
 
 - Validate JWT signature against `OAUTH_JWKS_URL`.
-- Validate token expiration and audience (`OAUTH_AUDIENCE`).
+- Validate token expiration, audience (`OAUTH_AUDIENCE`) and
+  issuer (`OAUTH_ISSUER`).
 - Keep token validation centralized and identity-provider agnostic.
 - Attach authenticated principal to request context after validation.
 - Do not introduce session-based auth or server-side session state.

@@ -192,7 +192,8 @@ def validate_token(
 ) -> AuthContext:
     """Validate a JWT and return an :class:`AuthContext`.
 
-    Verifies signature, expiration, and (if configured) audience.
+    Verifies signature, expiration, and (if configured) audience
+    and issuer.
     Extracts roles using the configured role extractor.
 
     :param token: Encoded JWT string.
@@ -244,6 +245,7 @@ def validate_token(
             signing_key.key,
             algorithms=[alg],
             audience=audience,
+            issuer=settings.oauth_issuer or None,
             options=decode_options,
         )
     except jwt.ExpiredSignatureError as exc:

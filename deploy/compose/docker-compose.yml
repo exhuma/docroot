@@ -8,12 +8,12 @@ services:
       - DOCROOT_API_DATA_ROOT=/data
       - DOCROOT_API_OAUTH_JWKS_URL=${DOCROOT_API_OAUTH_JWKS_URL}
       - DOCROOT_API_OAUTH_AUDIENCE=${DOCROOT_API_OAUTH_AUDIENCE}
+      - DOCROOT_API_OAUTH_ISSUER=${DOCROOT_API_OAUTH_ISSUER:-}
       - DOCROOT_API_OAUTH_ROLE_EXTRACTOR=${DOCROOT_API_OAUTH_ROLE_EXTRACTOR:-keycloak}
       - DOCROOT_API_CORS_ORIGINS=${DOCROOT_API_CORS_ORIGINS:-*}
       - DOCROOT_API_COOKIE_SECURE=${DOCROOT_API_COOKIE_SECURE:-false}
     volumes:
       - data:/data
-      - ../dev/jwks.json:/jwks.json:ro
     restart: unless-stopped
     healthcheck:
       test:
