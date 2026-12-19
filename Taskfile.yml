@@ -43,6 +43,13 @@ tasks:
     cmds:
       - uv run --script scripts/gen_dev_token.py {{.CLI_ARGS}}
 
+  test-corpus:
+    desc: >
+      Write the ZIP archives used by the click-through runbooks to
+      deploy/dev/corpus
+    cmds:
+      - python3 scripts/make_test_corpus.py
+
   # ----------------------------------------------------------------
   # Build
   # ----------------------------------------------------------------
