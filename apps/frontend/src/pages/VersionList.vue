@@ -25,8 +25,8 @@
       :no-data-text="t('noVersions')"
     >
       <template #item.name="{ item }">
-        <span v-if="item.build" class="text-medium-emphasis">
-          {{ buildLabel(item) }}
+        <span v-if="item.build" class="text-medium-emphasis text-no-wrap">
+          {{ t('build') }} <BuildKey :build-key="item.name.slice(1)" />
         </span>
         <template v-else>{{ item.name }}</template>
         <v-chip
@@ -39,6 +39,10 @@
         >
           {{ ref }}
         </v-chip>
+      </template>
+
+      <template #item.built_at="{ item }">
+        <span class="text-no-wrap">{{ item.built_at ? formatDateTime(item.built_at) : '' }}</span>
       </template>
 
       <template #item.locales="{ item }">
@@ -99,10 +103,12 @@ import { useRoute } from 'vue-router'
 import { api, NO_PERMISSIONS, type Permissions, type VersionInfo } from '@/api'
 import { token } from '@/auth'
 import AuthBar from '@/components/AuthBar.vue'
+import BuildKey from '@/components/BuildKey.vue'
 import RefManageDialog from '@/components/RefManageDialog.vue'
 import UploadDialog from '@/components/UploadDialog.vue'
+import { formatDateTime } from '@/format'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const route = useRoute()
 const namespace = route.params.namespace as string
 const project = route.params.project as string
@@ -117,7 +123,8 @@ const refDialogVersion = ref('')
 const refDialogLabel = ref<string | undefined>()
 
 const headers = computed(() => [
-  { title: t('version'), key: 'name', sortable: false, width: '180px' },
+  { title: t('version'), key: 'name', sortable: false },
+  { title: t('builtAt'), key: 'built_at', sortable: false },
   { title: t('locales'), key: 'locales', sortable: false },
   { title: t('actions'), key: 'actions', sortable: false, width: '48px' },
 ])
@@ -148,10 +155,9 @@ function openRefDialog(item: VersionInfo) {
   refDialog.value = true
 }
 
-/** Label for a build: its key (the name without `@`) and upload time. */
+/** Label for a build in the ref dialog: its key, the name without `@`. */
 function buildLabel(item: VersionInfo): string {
-  const date = item.built_at ? new Date(item.built_at).toLocaleString(locale.value) : '?'
-  return t('buildLabel', { key: item.name.slice(1), date })
+  return t('buildLabel', { key: item.name.slice(1) })
 }
 
 /** Name used in docs links: a build is reached through its first ref. */
