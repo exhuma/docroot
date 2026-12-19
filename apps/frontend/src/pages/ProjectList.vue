@@ -37,36 +37,38 @@
   </v-container>
 
   <v-dialog v-model="createDialog" max-width="500">
-    <v-card :title="t('projects')">
-      <v-card-text>
-        <v-text-field v-model="newName" autofocus :label="t('name')" variant="outlined" />
-        <v-select
-          v-model="newVersioningScheme"
-          class="mt-2"
-          :items="versioningOptions"
-          :label="t('versioningScheme')"
-          variant="outlined"
-        />
-        <v-text-field
-          v-if="newVersioningScheme === '__custom__'"
-          v-model="newVersioningCustom"
-          class="mt-2"
-          :hint="t('versioningCustomHint')"
-          :label="t('versioningCustomLabel')"
-          persistent-hint
-          variant="outlined"
-        />
-      </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <v-btn @click="onCancelCreate">
-          {{ t('back') }}
-        </v-btn>
-        <v-btn color="primary" :disabled="!newName" @click="onCreate">
-          {{ t('create') }}
-        </v-btn>
-      </v-card-actions>
-    </v-card>
+    <v-form @submit.prevent="onCreate">
+      <v-card :title="t('projects')">
+        <v-card-text>
+          <v-text-field v-model="newName" autofocus :label="t('name')" variant="outlined" />
+          <v-select
+            v-model="newVersioningScheme"
+            class="mt-2"
+            :items="versioningOptions"
+            :label="t('versioningScheme')"
+            variant="outlined"
+          />
+          <v-text-field
+            v-if="newVersioningScheme === '__custom__'"
+            v-model="newVersioningCustom"
+            class="mt-2"
+            :hint="t('versioningCustomHint')"
+            :label="t('versioningCustomLabel')"
+            persistent-hint
+            variant="outlined"
+          />
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn @click="onCancelCreate">
+            {{ t('back') }}
+          </v-btn>
+          <v-btn color="primary" :disabled="!newName" type="submit">
+            {{ t('create') }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-form>
   </v-dialog>
 </template>
 

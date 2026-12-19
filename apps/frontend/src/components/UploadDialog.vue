@@ -1,62 +1,64 @@
 <template>
   <v-dialog max-width="500" :model-value="modelValue">
-    <v-card :title="t('uploadTitle')">
-      <v-card-text>
-        <v-file-input v-model="file" accept=".zip" :label="t('upload')" variant="outlined" />
-        <v-text-field
-          v-model="versionName"
-          class="mt-2"
-          :hint="t('versionOptionalHint')"
-          :label="t('version')"
-          persistent-hint
-          variant="outlined"
-        />
-        <v-text-field
-          v-if="!versionName"
-          v-model="buildKey"
-          class="mt-2"
-          :hint="t('buildKeyHint')"
-          :label="t('buildKeyLabel')"
-          persistent-hint
-          variant="outlined"
-        />
-        <v-text-field
-          v-model="localeName"
-          class="mt-2"
-          hint="2-letter code, e.g. en"
-          :label="t('locale')"
-          variant="outlined"
-        />
-        <v-text-field
-          v-model="refName"
-          class="mt-2"
-          clearable
-          hint="Leave blank to upload without assigning a ref"
-          :label="t('refLabel')"
-          variant="outlined"
-        />
-        <v-alert v-if="errorMsg" class="mt-2" type="error">
-          {{ errorMsg }}
-        </v-alert>
-        <v-alert v-if="successMsg" class="mt-2" type="success">
-          {{ successMsg }}
-        </v-alert>
-      </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <v-btn @click="emit('update:modelValue', false)">
-          {{ t('cancel') }}
-        </v-btn>
-        <v-btn
-          color="primary"
-          :disabled="!canSubmit"
-          :loading="loading"
-          @click="onSubmit"
-        >
-          {{ t('upload') }}
-        </v-btn>
-      </v-card-actions>
-    </v-card>
+    <v-form @submit.prevent="onSubmit">
+      <v-card :title="t('uploadTitle')">
+        <v-card-text>
+          <v-file-input v-model="file" accept=".zip" :label="t('upload')" variant="outlined" />
+          <v-text-field
+            v-model="versionName"
+            class="mt-2"
+            :hint="t('versionOptionalHint')"
+            :label="t('version')"
+            persistent-hint
+            variant="outlined"
+          />
+          <v-text-field
+            v-if="!versionName"
+            v-model="buildKey"
+            class="mt-2"
+            :hint="t('buildKeyHint')"
+            :label="t('buildKeyLabel')"
+            persistent-hint
+            variant="outlined"
+          />
+          <v-text-field
+            v-model="localeName"
+            class="mt-2"
+            hint="2-letter code, e.g. en"
+            :label="t('locale')"
+            variant="outlined"
+          />
+          <v-text-field
+            v-model="refName"
+            class="mt-2"
+            clearable
+            hint="Leave blank to upload without assigning a ref"
+            :label="t('refLabel')"
+            variant="outlined"
+          />
+          <v-alert v-if="errorMsg" class="mt-2" type="error">
+            {{ errorMsg }}
+          </v-alert>
+          <v-alert v-if="successMsg" class="mt-2" type="success">
+            {{ successMsg }}
+          </v-alert>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn @click="emit('update:modelValue', false)">
+            {{ t('cancel') }}
+          </v-btn>
+          <v-btn
+            color="primary"
+            :disabled="!canSubmit"
+            :loading="loading"
+            type="submit"
+          >
+            {{ t('upload') }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-form>
   </v-dialog>
 </template>
 

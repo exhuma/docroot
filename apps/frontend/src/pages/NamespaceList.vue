@@ -87,25 +87,27 @@
   </v-container>
 
   <v-dialog v-model="createDialog" max-width="400">
-    <v-card :title="t('namespaces')">
-      <v-card-text>
-        <v-text-field v-model="newName" autofocus :label="t('name')" variant="outlined" />
-        <v-checkbox v-model="newPublicRead" :label="t('publicRead')" />
-        <v-checkbox v-model="newBrowsable" :label="t('browsable')" />
-        <v-alert v-if="!isAuthenticated()" density="compact" type="warning">
-          {{ t('loginRequired') }}
-        </v-alert>
-      </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <v-btn @click="createDialog = false">
-          {{ t('back') }}
-        </v-btn>
-        <v-btn color="primary" :disabled="!newName || !isAuthenticated()" @click="onCreate">
-          {{ t('create') }}
-        </v-btn>
-      </v-card-actions>
-    </v-card>
+    <v-form @submit.prevent="onCreate">
+      <v-card :title="t('namespaces')">
+        <v-card-text>
+          <v-text-field v-model="newName" autofocus :label="t('name')" variant="outlined" />
+          <v-checkbox v-model="newPublicRead" :label="t('publicRead')" />
+          <v-checkbox v-model="newBrowsable" :label="t('browsable')" />
+          <v-alert v-if="!isAuthenticated()" density="compact" type="warning">
+            {{ t('loginRequired') }}
+          </v-alert>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn @click="createDialog = false">
+            {{ t('back') }}
+          </v-btn>
+          <v-btn color="primary" :disabled="!newName || !isAuthenticated()" type="submit">
+            {{ t('create') }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-form>
   </v-dialog>
 
   <AclDialog v-model="aclDialog" :namespace="aclNamespace" />

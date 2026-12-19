@@ -37,20 +37,22 @@
 
   <!-- ── Manual token dialog ──────────────────────────────── -->
   <v-dialog v-model="tokenDialog" max-width="420">
-    <v-card :title="t('authToken')">
-      <v-card-text>
-        <v-text-field v-model="inputToken" autofocus :label="t('authToken')" type="password" />
-      </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <v-btn @click="tokenDialog = false">
-          {{ t('back') }}
-        </v-btn>
-        <v-btn color="primary" :disabled="!inputToken" @click="onSetToken">
-          {{ t('setToken') }}
-        </v-btn>
-      </v-card-actions>
-    </v-card>
+    <v-form @submit.prevent="onSetToken">
+      <v-card :title="t('authToken')">
+        <v-card-text>
+          <v-text-field v-model="inputToken" autofocus :label="t('authToken')" type="password" />
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn @click="tokenDialog = false">
+            {{ t('back') }}
+          </v-btn>
+          <v-btn color="primary" :disabled="!inputToken" type="submit">
+            {{ t('setToken') }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-form>
   </v-dialog>
 </template>
 
