@@ -72,6 +72,26 @@ Repeat the release upload without the `Authorization` header.
 **Expect:** `401`.
 :::
 
+:::{step} The publisher cannot widen its reach
+Write covers content only.  Try to make `Product` private, to
+grant the publisher more, and to take `Product` over:
+
+```bash
+try_as_publisher() {
+  curl -s -o /dev/null -w '%{http_code}\n' -X "$1" \
+    -H "Authorization: Bearer $PUBLISHER" \
+    -H 'Content-Type: application/json' -d "$3" \
+    "$B/api/namespaces/product/$2"
+}
+try_as_publisher PATCH acl '{"public_read":false,"browsable":false}'
+try_as_publisher PUT acl/roles/docroot-publisher \
+  '{"role":"docroot-publisher","admin":true}'
+try_as_publisher PATCH owner '{}'
+```
+
+**Expect:** `403` three times; alice still owns `Product`.
+:::
+
 :::{step} The uploader is recorded
 ```bash
 docker compose -p compose exec api cat \

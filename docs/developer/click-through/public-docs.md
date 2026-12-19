@@ -42,6 +42,14 @@ Open <http://localhost/public-docs/demo/ref/latest/en/>.
 **Expect:** the same page, served without a login.
 :::
 
+:::{step} A stale login does not hide public docs
+In the private window click the login button, **Set token** and
+paste `not-a-token`.
+
+**Expect:** `Public Docs` and its docs stay readable, as for an
+anonymous visitor.  Log out again afterwards.
+:::
+
 :::{step} Anonymous writes are refused
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' \
@@ -56,5 +64,12 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 Repeat the upload with `-H "Authorization: Bearer $CAROL"`.
 
 **Expect:** `403`, and no version `1.1.0` appears in the UI.
+:::
+
+:::{step} Only writers see write controls
+Log in as carol and open `Public Docs` → `Demo`.
+
+**Expect:** no **Create**, **Upload**, manage-refs or
+manage-access controls.
 :::
 ::::

@@ -48,8 +48,9 @@ logged in as carol.
 :::{step} A team member can read
 Log in as bob and open `Team Secret` → `Handbook` → `en`.
 
-**Expect:** the page shows "Demo docs 1.0.0 en".  There is no
-**Upload** button for bob.
+**Expect:** the page shows "Demo docs 1.0.0 en".  bob sees no
+**Upload** or **Create** button and no manage-access (shield)
+icon on `Team Secret`.
 :::
 
 :::{step} Direct links refuse outsiders
@@ -83,6 +84,15 @@ As alice open **Manage Access** on `Team Secret` and switch on
 
 **Expect:** `Team Secret`, its project and versions are listed
 anonymously, but opening the docs gives `401`.
+:::
+
+:::{step} Access management can be delegated
+As alice open **Manage Access** on `Team Secret`.  The table
+lists alice's own roles; tick **Can manage access** for
+`docroot-editor`, then untick it again.
+
+**Expect:** each change saves without error.  A role with
+**Can manage access** also reads and writes.
 :::
 
 :::{step} Readers cannot write
