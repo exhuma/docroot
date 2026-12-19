@@ -2,7 +2,7 @@
   "name": "docroot",
   "private": true,
   "type": "module",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "scripts": {
     "dev": "vite",
     "build": "run-p type-check \"build-only {@}\" --",

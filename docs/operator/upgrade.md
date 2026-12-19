@@ -26,6 +26,24 @@ An upload's `upload_timestamp` field, if given, must now be an ISO
 time without one is refused with 400.  Check CI jobs that set the
 field.
 
+### Namespace owner fields renamed
+
+The person holding a namespace is now its *owner*.  In each
+`namespace.toml`, the keys `creator` and `creator_display_name` are
+now `owner` and `owner_display_name`, and the namespace list API
+returns them under the new names.  A namespace still using the old
+keys has no owner after the upgrade.  Rename them before starting
+the new release:
+
+```bash
+sed -i -e 's/^creator = /owner = /' \
+  -e 's/^creator_display_name = /owner_display_name = /' \
+  /data/namespaces/*/namespace.toml
+```
+
+API clients that read `creator` from `GET /api/namespaces` must read
+`owner` instead.
+
 ### Admin permission for access rules
 
 Changing a namespace's roles, its `public_read` and `browsable`
