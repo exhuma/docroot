@@ -417,6 +417,8 @@ Requirements:
 * v1 MUST include keycloak-compatible role extraction
 * Architecture MUST allow additional extractors for github, gitlab, and azure IDPs later
 * Attach authenticated principal to request context
+* A token that fails validation makes the request anonymous; it
+  never denies what an anonymous request may do
 
 No session storage.
 Stateless only.

@@ -53,6 +53,12 @@ unauthenticated (`None`). No server-side state is created; the
 cookie payload is the raw JWT and is validated identically to
 the header path.
 
+A token that fails validation (expired, from another identity
+provider, malformed) makes the request anonymous rather than
+failing it: public docs stay readable, and the private ones
+answer 401 as without a token.  Where a login is required the
+401 detail names why the token was rejected.
+
 ## Role Extraction and Authorization
 
 - Use pluggable role extraction (`OAUTH_ROLE_EXTRACTOR`).

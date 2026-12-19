@@ -9,7 +9,7 @@ from functools import lru_cache
 from fastapi import HTTPException
 
 from app.acl import AclCache
-from app.auth import AuthContext
+from app.auth import AuthContext, unauthenticated_detail
 from app.logging import get_logger
 from app.settings import get_settings
 from app.storage import FilesystemStorage
@@ -69,7 +69,7 @@ def require_read(
             )
             raise HTTPException(
                 status_code=401,
-                detail="Authentication required",
+                detail=unauthenticated_detail(),
             )
         _log.warning(
             "Read denied on namespace '%s': sub=%s roles=%s",
@@ -136,7 +136,7 @@ def require_browse(
             )
             raise HTTPException(
                 status_code=401,
-                detail="Authentication required",
+                detail=unauthenticated_detail(),
             )
         _log.warning(
             "Browse denied on namespace '%s': sub=%s roles=%s",
@@ -172,7 +172,7 @@ def require_write(
         )
         raise HTTPException(
             status_code=401,
-            detail="Authentication required",
+            detail=unauthenticated_detail(),
         )
     ns_dir = storage.namespace_dir(namespace)
     acl_data = acl.get(ns_dir)
