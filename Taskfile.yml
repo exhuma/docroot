@@ -36,12 +36,12 @@ tasks:
 
   gen-token:
     desc: >
-      Generate a dev JWT token.
-      Override subject/roles/audience with CLI vars:
-        task gen-token -- --sub alice --roles editor,viewer
+      Generate a dev JWT token for the stack without an identity
+      provider. Presets: task gen-token -- --as alice (editor) or
+      --as bob (reader). See `task gen-token -- --help`.
     dir: '.'
     cmds:
-      - uv run --project apps/backend scripts/gen_dev_token.py {{.CLI_ARGS}}
+      - uv run --script scripts/gen_dev_token.py {{.CLI_ARGS}}
 
   # ----------------------------------------------------------------
   # Build
