@@ -135,7 +135,9 @@ the header path.
   `X-Docroot-Cache-Control: private, no-cache` to a 200 for a
   private namespace, and each docs location sends that value as
   `Cache-Control`.  Public docs get no `Cache-Control` and keep
-  the browser's default caching.  A page cached while its
+  the browser's default caching, except under a ref URL
+  (`/{ns}/{project}/ref/{ref}/…`): a ref can move to new content,
+  so nginx sends `Cache-Control: no-cache` there.  A page cached while its
   namespace was public may stay in a cache after the namespace
   becomes private.
 

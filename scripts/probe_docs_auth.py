@@ -179,6 +179,7 @@ def _cache_rows(public: str, private: str) -> list[tuple[str, bool, str]]:
     """Return the cache rows as ``(path, with_cookie, expected)``.
 
     *expected* is the ``Cache-Control`` value; empty means absent.
+    Public docs under a ref URL get ``no-cache``: the ref can move.
 
     :param public: Slug of the publicly readable namespace.
     :param private: Slug of the private namespace.
@@ -186,7 +187,8 @@ def _cache_rows(public: str, private: str) -> list[tuple[str, bool, str]]:
     """
     rows = []
     for suffix in ("1.0/en/", "ref/latest/en/asset.txt", "docs/latest/en"):
-        rows.append((f"/{public}/{PROJECT}/{suffix}", False, ""))
+        public_cache = "no-cache" if suffix.startswith("ref/") else ""
+        rows.append((f"/{public}/{PROJECT}/{suffix}", False, public_cache))
         rows.append((f"/{private}/{PROJECT}/{suffix}", True, PRIVATE_CACHE_CONTROL))
     return rows
 
