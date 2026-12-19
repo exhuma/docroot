@@ -17,6 +17,8 @@ import secrets
 import shutil
 import tomllib
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -25,6 +27,19 @@ import tomlkit
 from app.logging import get_logger
 
 _log = get_logger(__name__)
+
+
+BUILD_PREFIX = "@"
+"""Name prefix that keeps build directories apart from named versions."""
+
+
+def is_build(version: str) -> bool:
+    """Tell whether *version* names a build.
+
+    :param version: Version directory name.
+    :returns: True for names starting with :data:`BUILD_PREFIX`.
+    """
+    return version.startswith(BUILD_PREFIX)
 
 
 class VersionConflict(Exception):
@@ -96,6 +111,30 @@ def _write_toml_simple(
     for key, value in data.items():
         doc.add(key, value)
     path.write_text(tomlkit.dumps(doc), encoding="utf-8")
+
+
+def _write_upload_metadata(
+    source_dir: Path,
+    uploader_subject: str,
+    upload_timestamp: str,
+    locale: str,
+) -> None:
+    """Replace any uploaded ``metadata.toml`` with the server-generated one.
+
+    :param source_dir: Extracted upload content.
+    :param uploader_subject: JWT subject of the uploader.
+    :param upload_timestamp: ISO 8601 timestamp string.
+    :param locale: Two-letter locale code.
+    """
+    (source_dir / "metadata.toml").unlink(missing_ok=True)
+    _write_toml_simple(
+        source_dir / "metadata.toml",
+        {
+            "upload_timestamp": upload_timestamp or "",
+            "uploader_subject": uploader_subject or "",
+            "locale": locale,
+        },
+    )
 
 
 def _write_namespace_toml(
@@ -600,17 +639,8 @@ class FilesystemStorage:
                     )
                     raise VersionConflict(f"{namespace}/{project}/{version}/{locale}")
 
-                uploaded_meta = source_dir / "metadata.toml"
-                if uploaded_meta.exists():
-                    uploaded_meta.unlink()
-
-                _write_toml_simple(
-                    source_dir / "metadata.toml",
-                    {
-                        "upload_timestamp": (upload_timestamp or ""),
-                        "uploader_subject": (uploader_subject or ""),
-                        "locale": locale,
-                    },
+                _write_upload_metadata(
+                    source_dir, uploader_subject, upload_timestamp, locale
                 )
 
                 self._atomic_move(source_dir, final_path)
@@ -678,12 +708,12 @@ class FilesystemStorage:
         if not remaining_locales:
             shutil.rmtree(version_dir, ignore_errors=True)
 
-    def list_versions(self, namespace: str, project: str) -> list[str]:
-        """Return a sorted list of version names for a project.
+    def _version_entries(self, namespace: str, project: str) -> list[str]:
+        """Return the names of all version directories, sorted.
 
         :param namespace: Namespace name.
         :param project: Project name.
-        :returns: Sorted list of version strings.
+        :returns: Named versions and builds.
         """
         versions_dir = self._versions_dir(namespace, project)
         if not versions_dir.exists():
@@ -693,6 +723,48 @@ class FilesystemStorage:
             for d in versions_dir.iterdir()
             if d.is_dir() and not d.name.startswith(".")
         )
+
+    def list_versions(self, namespace: str, project: str) -> list[str]:
+        """Return a sorted list of named versions for a project.
+
+        Builds are excluded; see :meth:`list_builds`.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        :returns: Sorted list of version strings.
+        """
+        return [v for v in self._version_entries(namespace, project) if not is_build(v)]
+
+    def list_builds(self, namespace: str, project: str) -> list[str]:
+        """Return the builds of a project, sorted by name.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        :returns: Sorted list of ``@<key>`` names.
+        """
+        return [v for v in self._version_entries(namespace, project) if is_build(v)]
+
+    def get_upload_timestamp(
+        self, namespace: str, project: str, version: str
+    ) -> str | None:
+        """Return the latest upload timestamp among a version's locales.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        :param version: Version or build name.
+        :returns: ISO 8601 timestamp from ``metadata.toml``, or None.
+        """
+        stamps = []
+        for locale in self.list_locales(namespace, project, version):
+            meta = self._locale_path(namespace, project, version, locale)
+            try:
+                data = tomllib.loads((meta / "metadata.toml").read_text())
+            except OSError, tomllib.TOMLDecodeError:
+                continue
+            stamp = data.get("upload_timestamp")
+            if isinstance(stamp, str) and stamp:
+                stamps.append(stamp)
+        return max(stamps, default=None)
 
     def list_locales(self, namespace: str, project: str, version: str) -> list[str]:
         """Return a sorted list of available locales for a version.
@@ -711,6 +783,69 @@ class FilesystemStorage:
             if d.is_dir() and not d.name.startswith(".")
         )
 
+    @contextmanager
+    def _ref_lock(self, namespace: str, project: str) -> Iterator[None]:
+        """Serialize ref changes, build creation and cleanup per project.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        """
+        refs_dir = self._refs_dir(namespace, project)
+        refs_dir.mkdir(parents=True, exist_ok=True)
+        with open(refs_dir / ".lock", "w") as lock_file:
+            fcntl.flock(lock_file, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lock_file, fcntl.LOCK_UN)
+
+    def _read_ref(self, namespace: str, project: str, ref_name: str) -> str | None:
+        """Return the version a ref points to, or None if it does not exist.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        :param ref_name: Ref name.
+        :returns: Target version name or None.
+        """
+        link = self._refs_dir(namespace, project) / ref_name
+        if not link.is_symlink():
+            return None
+        return Path(os.readlink(link)).name
+
+    def _write_ref(
+        self, namespace: str, project: str, ref_name: str, version: str
+    ) -> None:
+        """Atomically point *ref_name* at *version*.  Caller holds the lock.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        :param ref_name: Ref name.
+        :param version: Target version or build name.
+        """
+        refs_dir = self._refs_dir(namespace, project)
+        tmp_link = refs_dir / f".ref_{os.getpid()}_{uuid.uuid4().hex}"
+        os.symlink(f"../versions/{version}", tmp_link)
+        os.replace(tmp_link, refs_dir / ref_name)
+        _log.info("Ref set: %s/%s %s -> %s", namespace, project, ref_name, version)
+
+    def _collect_build(self, namespace: str, project: str, version: str | None) -> None:
+        """Delete *version* if it is a build no ref points to.
+
+        Caller holds the ref lock.  Named versions are never deleted.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        :param version: Former ref target, or None.
+        """
+        if version is None or not is_build(version):
+            return
+        if version in self.list_refs(namespace, project).values():
+            return
+        shutil.rmtree(
+            self._version_dir(namespace, project, version), ignore_errors=True
+        )
+        _log.info("Unreferenced build deleted: %s/%s %s", namespace, project, version)
+
     def set_ref(
         self,
         namespace: str,
@@ -721,27 +856,69 @@ class FilesystemStorage:
         """Atomically create or update a ref pointing to *version*.
 
         The ref is stored as a symlink inside the project's
-        ``refs/`` directory, pointing to
-        ``../versions/{version}``.
+        ``refs/`` directory, pointing to ``../versions/{version}``.
+        A build the ref pointed to before is deleted when no
+        other ref points to it.
 
         :param namespace: Namespace name.
         :param project: Project name.
         :param ref_name: Ref name (e.g. ``"latest"``).
-        :param version: Version string the ref should point to.
+        :param version: Version or build name the ref should point to.
         """
-        refs_dir = self._refs_dir(namespace, project)
-        refs_dir.mkdir(parents=True, exist_ok=True)
-        tmp_name = f".ref_{os.getpid()}_{uuid.uuid4().hex}"
-        tmp_link = refs_dir / tmp_name
-        os.symlink(f"../versions/{version}", tmp_link)
-        os.replace(tmp_link, refs_dir / ref_name)
-        _log.info(
-            "Ref set: %s/%s %s -> %s",
-            namespace,
-            project,
-            ref_name,
-            version,
-        )
+        with self._ref_lock(namespace, project):
+            previous = self._read_ref(namespace, project, ref_name)
+            self._write_ref(namespace, project, ref_name, version)
+            if previous != version:
+                self._collect_build(namespace, project, previous)
+
+    def create_build(
+        self,
+        namespace: str,
+        project: str,
+        build_key: str,
+        ref_name: str,
+        locale: str,
+        source_dir: Path,
+        uploader_subject: str,
+        upload_timestamp: str,
+    ) -> str:
+        """Install an upload as a locale of build *build_key*; move *ref_name*.
+
+        The uploader names the build, so the locales uploaded under
+        one key form one build.  Like a named version, a build
+        locale is never replaced.  The build the ref pointed to
+        before is deleted when no other ref points to it.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        :param build_key: Uploader-chosen build key, without prefix.
+        :param ref_name: Ref to move to the build.
+        :param locale: Two-letter locale code of the upload.
+        :param source_dir: Directory with extracted ZIP content.
+        :param uploader_subject: JWT subject of the uploader.
+        :param upload_timestamp: ISO 8601 timestamp string.
+        :returns: Name of the build (``@<key>``).
+        :raises VersionConflict: If the build already has *locale*.
+        """
+        build = f"{BUILD_PREFIX}{build_key}"
+        # The ref lock keeps cleanup from deleting the build between
+        # installing the locale and pointing the ref at it.
+        with self._ref_lock(namespace, project):
+            self.create_version(
+                namespace,
+                project,
+                build,
+                locale,
+                source_dir,
+                None,
+                uploader_subject,
+                upload_timestamp,
+            )
+            previous = self._read_ref(namespace, project, ref_name)
+            self._write_ref(namespace, project, ref_name, build)
+            if previous != build:
+                self._collect_build(namespace, project, previous)
+        return build
 
     def get_ref(
         self,
@@ -792,21 +969,21 @@ class FilesystemStorage:
     ) -> None:
         """Delete a named ref.
 
+        A build the ref pointed to is deleted when no other
+        ref points to it.
+
         :param namespace: Namespace name.
         :param project: Project name.
         :param ref_name: Ref name to delete.
         :raises RefNotFound: If the ref does not exist.
         """
-        link = self._refs_dir(namespace, project) / ref_name
-        if not link.is_symlink():
-            raise RefNotFound(ref_name)
-        link.unlink()
-        _log.info(
-            "Ref deleted: %s/%s %s",
-            namespace,
-            project,
-            ref_name,
-        )
+        with self._ref_lock(namespace, project):
+            previous = self._read_ref(namespace, project, ref_name)
+            if previous is None:
+                raise RefNotFound(ref_name)
+            (self._refs_dir(namespace, project) / ref_name).unlink()
+            _log.info("Ref deleted: %s/%s %s", namespace, project, ref_name)
+            self._collect_build(namespace, project, previous)
 
     def resolve_version(
         self,

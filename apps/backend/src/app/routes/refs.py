@@ -80,7 +80,10 @@ async def set_ref(
 ) -> RefOut:
     """Create or update a ref to point to a version.
 
-    If the ref already exists it is overwritten atomically.
+    If the ref already exists it is overwritten atomically.  The
+    target may be a build, e.g. to promote what ``main``
+    points to as ``beta``.  A build the ref pointed to
+    before is deleted once no ref points to it.
     Requires write access to the namespace.
 
     ---
@@ -104,6 +107,7 @@ async def set_ref(
     require_write(namespace, storage, acl, auth)
     require_path_segment(ref, "ref")
     versions = storage.list_versions(namespace, project)
+    versions += storage.list_builds(namespace, project)
     if body.version not in versions:
         raise HTTPException(status_code=404, detail="Version not found")
     storage.set_ref(namespace, project, ref, body.version)
@@ -124,8 +128,8 @@ async def delete_ref(
 ) -> None:
     """Delete a named ref.
 
-    The target version is not affected; only the ref pointer is
-    removed. Requires write access to the namespace.
+    A named target version is not affected.  A build is
+    deleted once no ref points to it. Requires write access to the namespace.
 
     ---
 

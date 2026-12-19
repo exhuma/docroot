@@ -24,9 +24,10 @@ async def install_upload(
     file: UploadFile,
     namespace: str,
     project: str,
-    version: str,
+    version: str | None,
     locale: str,
     ref: str | None,
+    build: str | None,
     uploader_subject: str,
     upload_timestamp: str | None,
     storage: FilesystemStorage,
@@ -42,9 +43,11 @@ async def install_upload(
     :param file: Uploaded ZIP file.
     :param namespace: Target namespace name.
     :param project: Target project name.
-    :param version: Target version string.
+    :param version: Target version string, or None for a build.
     :param locale: Target locale code.
-    :param ref: Optional ref name to assign after install.
+    :param ref: Ref name to assign after install; required with
+        *build*.
+    :param build: Build key, instead of *version*.
     :param uploader_subject: JWT subject of the uploader.
     :param upload_timestamp: ISO 8601 timestamp; defaults to now.
     :param storage: Storage instance.
@@ -57,7 +60,7 @@ async def install_upload(
         "Upload started: %s/%s/%s/%s by %s",
         namespace,
         project,
-        version,
+        version or f"(build {build} for ref {ref})",
         locale,
         uploader_subject,
     )
@@ -94,16 +97,30 @@ async def install_upload(
                 zf.extract(member, extract_dir)
 
         try:
-            storage.create_version(
-                namespace,
-                project,
-                version,
-                locale,
-                extract_dir,
-                ref,
-                uploader_subject,
-                upload_timestamp,
-            )
+            if build is not None and ref is not None:
+                storage.create_build(
+                    namespace,
+                    project,
+                    build,
+                    ref,
+                    locale,
+                    extract_dir,
+                    uploader_subject,
+                    upload_timestamp,
+                )
+            elif version is not None:
+                storage.create_version(
+                    namespace,
+                    project,
+                    version,
+                    locale,
+                    extract_dir,
+                    ref,
+                    uploader_subject,
+                    upload_timestamp,
+                )
+            else:
+                raise ValueError("An upload needs a version, or a build and a ref")
         except VersionConflict:
             raise HTTPException(
                 status_code=409,

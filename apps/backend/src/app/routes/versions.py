@@ -28,9 +28,11 @@ from app.dependencies import (
 from app.schemas import ResolveOut, VersionOut
 from app.services.upload import install_upload
 from app.storage import (
+    BUILD_PREFIX,
     FilesystemStorage,
     LocaleNotFound,
     VersionNotFound,
+    is_build,
 )
 from app.version_sorter import sort_versions
 
@@ -50,7 +52,9 @@ async def list_versions(
 ) -> list[VersionOut]:
     """List all versions of a project.
 
-    Versions are sorted according to the namespace versioning
+    Builds come first, most recently uploaded first, with ``build``
+    set and their upload time.  Named versions follow,
+    sorted according to the namespace versioning
     scheme (``semver``, ``calver``, ``pep440``, custom regex,
     or default lexicographic order).
 
@@ -85,7 +89,17 @@ async def list_versions(
     version_refs: dict[str, list[str]] = {}
     for ref_name, ver in refs_map.items():
         version_refs.setdefault(ver, []).append(ref_name)
-    result: list[VersionOut] = []
+    result = [
+        VersionOut(
+            name=build,
+            locales=storage.list_locales(namespace, project, build),
+            refs=sorted(version_refs.get(build, [])),
+            build=True,
+            uploaded_at=storage.get_upload_timestamp(namespace, project, build),
+        )
+        for build in storage.list_builds(namespace, project)
+    ]
+    result.sort(key=lambda b: b.uploaded_at or "", reverse=True)
     for v in versions:
         locales = storage.list_locales(namespace, project, v)
         result.append(
@@ -139,9 +153,10 @@ async def upload_version(
     namespace: str,
     project: str,
     file: Annotated[UploadFile, File(...)],
-    version: Annotated[str, Form(...)],
     locale: Annotated[str, Form(...)],
+    version: Annotated[str | None, Form()] = None,
     ref: Annotated[str | None, Form()] = None,
+    build: Annotated[str | None, Form()] = None,
     uploader_subject: Annotated[str | None, Form()] = None,
     upload_timestamp: Annotated[str | None, Form()] = None,
     versioning: Annotated[str | None, Form()] = None,
@@ -150,7 +165,14 @@ async def upload_version(
     storage: FilesystemStorage = Depends(get_storage),
     acl: AclCache = Depends(get_acl),
 ) -> dict[str, str]:
-    """Upload a documentation ZIP for a specific version+locale.
+    """Upload a documentation ZIP for a version or a build.
+
+    With ``version``, the archive becomes that version+locale; an
+    optional ``ref`` is then pointed at it.  With ``build`` instead,
+    ``ref`` is required: the archive becomes that locale of the
+    build named by the uploader's key, and the ref moves to it.  The
+    build the ref pointed to before is deleted once no ref points to
+    it.
 
     The ZIP must contain a top-level ``index.html``. The
     ``metadata.toml`` file in the archive (if present) is
@@ -171,10 +193,13 @@ async def upload_version(
     :param namespace: Namespace name.
     :param project: Project name.
     :param file: ZIP archive (multipart field ``file``).
-    :param version: Target version string (form field).
+    :param version: Target version string (form field).  Omit
+        when ``build`` is given.
     :param locale: Two-letter locale code (form field).
     :param ref: Optional ref name to assign after upload
-        (form field, e.g. ``"latest"``).
+        (form field, e.g. ``"latest"``).  Required with ``build``.
+    :param build: Build key chosen by the uploader, e.g. a commit
+        SHA (form field).  Excludes ``version``.
     :param uploader_subject: Override uploader identity.
     :param upload_timestamp: ISO 8601 timestamp (form field).
     :param versioning: Versioning scheme for the project
@@ -190,15 +215,33 @@ async def upload_version(
     :raises 404: If the namespace does not exist.
     :raises 409: If the versioning scheme conflicts with the
         stored project scheme and ``force`` is not set.
-    :raises 400: If the version, locale or ref is not a single
-        path segment.
+    :raises 400: If the version, build, locale or ref is not a
+        single path segment, if not exactly one of version and build
+        is given, if a build comes without a ref, or if the version
+        starts with the reserved ``@``.
     :raises 422: If the ZIP fails validation.
-    :raises 409: If the version+locale already exists.
+    :raises 409: If the version+locale or build+locale already
+        exists.
     """
     if not storage.namespace_exists(namespace):
         raise HTTPException(status_code=404, detail="Namespace not found")
     require_write(namespace, storage, acl, auth)
-    require_path_segment(version, "version")
+    if (version is None) == (build is None):
+        raise HTTPException(
+            status_code=400, detail="Give either a version or a build key"
+        )
+    if build is not None:
+        require_path_segment(build, "build")
+        if ref is None:
+            raise HTTPException(status_code=400, detail="A build needs a ref")
+    if version is not None:
+        require_path_segment(version, "version")
+        if is_build(version):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid version: names starting with "
+                f"'{BUILD_PREFIX}' are reserved",
+            )
     require_path_segment(locale, "locale")
     if ref is not None:
         require_path_segment(ref, "ref")
@@ -235,6 +278,7 @@ async def upload_version(
         version=version,
         locale=locale,
         ref=ref,
+        build=build,
         uploader_subject=subject,
         upload_timestamp=upload_timestamp,
         storage=storage,
