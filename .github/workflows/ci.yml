@@ -23,6 +23,9 @@ jobs:
       - name: Type-check frontend
         run: npm run type-check
         working-directory: apps/frontend
+      - name: Test frontend
+        run: npm test
+        working-directory: apps/frontend
       - name: Build frontend
         run: npm run build
         working-directory: apps/frontend

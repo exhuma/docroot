@@ -60,7 +60,9 @@ Navigate into the namespace and click **New project**.
 
 1. Navigate into the project.
 2. Click **Upload**.
-3. Select your ZIP file.
+3. Select your ZIP file.  A version matching the project's
+   versioning scheme and a language code in the file name, as in
+   `docs-1.2.0-en.zip`, fill in the version and locale fields.
 4. Enter the version string (e.g. `1.0.0`), or leave it empty
    to publish a build (see below).
 5. Select the locale (e.g. `en`).

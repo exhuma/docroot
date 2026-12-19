@@ -63,9 +63,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api'
+import { guessFromFilename } from '@/filename'
 
 const props = defineProps<{
   modelValue?: boolean
@@ -89,6 +90,31 @@ const refName = ref('latest')
 const loading = ref(false)
 const errorMsg = ref<string | null>(null)
 const successMsg = ref<string | null>(null)
+/** The project's versioning scheme, else the namespace's; '' if none. */
+const versioning = ref('')
+
+onMounted(async () => {
+  try {
+    const [projects, namespaces] = await Promise.all([
+      api.listProjects(props.namespace, props.token),
+      api.listNamespaces(props.token),
+    ])
+    versioning.value =
+      projects.find((p) => p.name === props.project)?.versioning ||
+      namespaces.find((n) => n.name === props.namespace)?.versioning ||
+      ''
+  } catch {
+    // ponytail: without the scheme only the locale is guessed.
+  }
+})
+
+/** Pre-fill version and locale from the file name; keep what is not found. */
+watch(file, (f) => {
+  if (!f) return
+  const guess = guessFromFilename(f.name, versioning.value)
+  if (guess.version) versionName.value = guess.version
+  if (guess.locale) localeName.value = guess.locale
+})
 
 /** A version, or a build key with a ref; plus a file and a locale. */
 const canSubmit = computed(
