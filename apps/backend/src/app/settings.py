@@ -18,6 +18,8 @@ class Settings(BaseSettings):
         local dev.
     :param oauth_audience: Expected JWT audience. Empty string
         disables audience validation.
+    :param oauth_issuer: Expected JWT issuer (``iss`` claim). Empty
+        string disables issuer validation.
     :param oauth_role_extractor: Name of the role extractor to use.
         Currently only 'keycloak' is supported.
     :param cors_origins: Comma-separated allowed CORS origins, or
@@ -57,6 +59,7 @@ class Settings(BaseSettings):
     data_root: str = Field(default="/data")
     oauth_jwks_url: str = Field(default="")
     oauth_audience: str = Field(default="")
+    oauth_issuer: str = Field(default="")
     oauth_role_extractor: str = Field(default="keycloak")
     cors_origins: str = Field(default="*")
     zip_max_files: int = Field(default=500)

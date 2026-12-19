@@ -21,6 +21,7 @@ services:
       DOCROOT_API_DATA_ROOT: /data
       DOCROOT_API_OAUTH_JWKS_URL: ${DOCROOT_API_OAUTH_JWKS_URL}
       DOCROOT_API_OAUTH_AUDIENCE: ${DOCROOT_API_OAUTH_AUDIENCE}
+      DOCROOT_API_OAUTH_ISSUER: ${DOCROOT_API_OAUTH_ISSUER}
     volumes:
       - docroot_data:/data
   web:
@@ -60,6 +61,7 @@ API container.
 | `DOCROOT_API_DATA_ROOT` | `/data` | Filesystem path for stored data |
 | `DOCROOT_API_OAUTH_JWKS_URL` | *(empty)* | JWKS endpoint for JWT validation (`https://…` or `file://…`) |
 | `DOCROOT_API_OAUTH_AUDIENCE` | *(empty)* | Expected `aud` claim. Empty disables audience validation. |
+| `DOCROOT_API_OAUTH_ISSUER` | *(empty)* | Expected `iss` claim. Empty disables issuer validation. |
 | `DOCROOT_API_OAUTH_CA_BUNDLE` | *(empty)* | Path to a PEM CA cert/bundle for verifying the JWKS endpoint. Set when the IDP uses an internal or self-signed CA. |
 | `DOCROOT_API_OAUTH_VERIFY_SSL` | `true` | Set `false` to disable TLS verification for the JWKS endpoint. **Not for production use.** A warning is logged on startup. |
 | `DOCROOT_API_OAUTH_ROLE_EXTRACTOR` | `keycloak` | Role extractor. Only `keycloak` is shipped in this release. |
@@ -144,9 +146,10 @@ Docroot uses a **two-client** authentication architecture:
 Configure both clients for every IDP:
 
 ```shell
-# Back-end: where to fetch signing keys, and the expected audience
+# Back-end: where to fetch signing keys, expected audience and issuer
 DOCROOT_API_OAUTH_JWKS_URL=https://<idp>/.well-known/jwks.json
 DOCROOT_API_OAUTH_AUDIENCE=<api-audience>
+DOCROOT_API_OAUTH_ISSUER=https://<idp>
 
 # Front-end (nginx container): issuer and public client id
 DOCROOT_WEB_OIDC_ISSUER=https://<idp>
@@ -166,6 +169,15 @@ secret is needed (PKCE only).
 `DOCROOT_API_OAUTH_AUDIENCE` must match the `aud` claim in the
 access token.  This is the trickiest part and differs between
 IDPs — see the provider-specific sections below.
+
+### Issuer validation
+
+Set `DOCROOT_API_OAUTH_ISSUER` to the exact `iss` value of your
+IDP's tokens.  The backend then rejects tokens whose `iss` differs
+or is missing.  It is normally the same value as
+`DOCROOT_WEB_OIDC_ISSUER`, without a trailing slash unless the IDP
+adds one.  Decode a token (e.g. with `jwt.io`) to check the exact
+value.
 
 ### JWKS key rotation
 
@@ -191,6 +203,7 @@ These steps give you the values for the API container:
 ```shell
 DOCROOT_API_OAUTH_JWKS_URL=https://keycloak.example.com/realms/docroot/protocol/openid-connect/certs
 DOCROOT_API_OAUTH_AUDIENCE=docroot-api
+DOCROOT_API_OAUTH_ISSUER=https://keycloak.example.com/realms/docroot
 ```
 
 ### 3. Front-end client (public)
@@ -277,6 +290,7 @@ This becomes your `DOCROOT_API_OAUTH_AUDIENCE`.
 ```shell
 DOCROOT_API_OAUTH_JWKS_URL=https://login.microsoftonline.com/<tenant-id>/discovery/v2.0/keys
 DOCROOT_API_OAUTH_AUDIENCE=api://<client-id>
+DOCROOT_API_OAUTH_ISSUER=https://login.microsoftonline.com/<tenant-id>/v2.0
 DOCROOT_WEB_OIDC_ISSUER=https://login.microsoftonline.com/<tenant-id>/v2.0
 DOCROOT_WEB_OIDC_CLIENT_ID=<client-id>
 ```
@@ -288,6 +302,7 @@ DOCROOT_WEB_OIDC_CLIENT_ID=<client-id>
 ```shell
 DOCROOT_API_OAUTH_JWKS_URL=https://www.googleapis.com/oauth2/v3/certs
 DOCROOT_API_OAUTH_AUDIENCE=<google-client-id>
+DOCROOT_API_OAUTH_ISSUER=https://accounts.google.com
 DOCROOT_WEB_OIDC_ISSUER=https://accounts.google.com
 DOCROOT_WEB_OIDC_CLIENT_ID=<google-client-id>
 ```
