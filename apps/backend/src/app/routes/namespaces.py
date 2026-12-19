@@ -1,7 +1,7 @@
 """Namespace management routes.
 
 Provides CRUD operations for namespaces, ACL management, and
-namespace listing. Only the namespace creator may delete a namespace.
+namespace listing. Only the namespace owner may delete a namespace.
 """
 
 from typing import Annotated
@@ -13,7 +13,8 @@ from app.auth import AuthContext, get_auth, get_optional_auth
 from app.dependencies import (
     get_acl,
     get_storage,
-    require_write,
+    require_admin,
+    require_browse,
 )
 from app.schemas import (
     AclFlagsIn,
@@ -22,11 +23,33 @@ from app.schemas import (
     AclRoleOut,
     NamespaceIn,
     NamespaceOut,
+    PermissionsOut,
 )
 from app.slugify import slugify
-from app.storage import FilesystemStorage, NamespaceNotFound
+from app.storage import FilesystemStorage, NamespaceExists, NamespaceNotFound
 
 router = APIRouter(prefix="/api/namespaces", tags=["namespaces"])
+
+
+def _permissions(
+    acl: AclCache,
+    acl_data: dict[str, object],
+    auth: AuthContext | None,
+) -> PermissionsOut:
+    """Return what *auth* may do in the namespace with *acl_data*.
+
+    :param acl: ACL cache instance.
+    :param acl_data: Parsed namespace ACL.
+    :param auth: Optional authenticated principal.
+    :returns: The caller's permissions.
+    """
+    roles = auth.roles if auth else []
+    subject = auth.subject if auth else ""
+    return PermissionsOut(
+        read=acl.can_read(acl_data, roles, subject),
+        write=auth is not None and acl.can_write(acl_data, roles, subject),
+        admin=auth is not None and acl.can_admin(acl_data, roles, subject),
+    )
 
 
 @router.get("", response_model=list[NamespaceOut])
@@ -68,8 +91,8 @@ async def list_namespaces(
                 else True
             )
             versioning = str(meta.get("versioning", ""))
-            creator = str(meta.get("creator", ""))
-            creator_display_name = str(meta.get("creator_display_name", ""))
+            owner = str(meta.get("owner", ""))
+            owner_display_name = str(meta.get("owner_display_name", ""))
             display_name = str(meta.get("display_name", ""))
             result.append(
                 NamespaceOut(
@@ -78,8 +101,9 @@ async def list_namespaces(
                     public_read=public_read,
                     browsable=browsable,
                     versioning=versioning,
-                    creator=creator,
-                    creator_display_name=creator_display_name,
+                    owner=owner,
+                    owner_display_name=owner_display_name,
+                    permissions=_permissions(acl, acl_data, auth),
                 )
             )
     return result
@@ -93,8 +117,8 @@ async def create_namespace(
 ) -> NamespaceOut:
     """Create a new namespace.
 
-    The authenticated caller becomes the namespace creator and is
-    automatically granted write (and read) access regardless of
+    The authenticated caller becomes the namespace owner and is
+    automatically granted read, write and admin regardless of
     the supplied ``roles`` list.
 
     ---
@@ -103,8 +127,12 @@ async def create_namespace(
     :param auth: Authenticated principal (required, injected).
     :param storage: Storage instance (injected).
     :returns: Created namespace object.
+    :raises 409: If a namespace with the same slug exists.
     """
-    roles = [{"role": r.role, "read": r.read, "write": r.write} for r in body.roles]
+    roles = [
+        {"role": r.role, "read": r.read, "write": r.write, "admin": r.admin}
+        for r in body.roles
+    ]
     slug = slugify(body.name)
     if not slug:
         raise HTTPException(
@@ -114,25 +142,61 @@ async def create_namespace(
                 "so that a valid slug can be derived."
             ),
         )
-    storage.create_namespace(
-        slug,
-        creator=auth.subject,
-        public_read=body.public_read,
-        roles=roles,
-        versioning=body.versioning,
-        browsable=body.browsable,
-        creator_display_name=auth.display_name,
-        display_name=body.name,
-    )
+    try:
+        storage.create_namespace(
+            slug,
+            owner=auth.subject,
+            public_read=body.public_read,
+            roles=roles,
+            versioning=body.versioning,
+            browsable=body.browsable,
+            owner_display_name=auth.display_name,
+            display_name=body.name,
+        )
+    except NamespaceExists:
+        raise HTTPException(
+            status_code=409,
+            detail=f"A namespace named '{slug}' already exists",
+        )
     return NamespaceOut(
         name=slug,
         display_name=body.name,
         public_read=body.public_read,
         browsable=body.browsable,
         versioning=body.versioning,
-        creator=auth.subject,
-        creator_display_name=auth.display_name,
+        owner=auth.subject,
+        owner_display_name=auth.display_name,
+        permissions=PermissionsOut(read=True, write=True, admin=True),
     )
+
+
+@router.get("/{namespace}/permissions", response_model=PermissionsOut)
+async def get_namespace_permissions(
+    namespace: str,
+    auth: Annotated[AuthContext | None, Depends(get_optional_auth)] = None,
+    storage: FilesystemStorage = Depends(get_storage),
+    acl: AclCache = Depends(get_acl),
+) -> PermissionsOut:
+    """Return what the caller may do in a namespace.
+
+    The UI uses this to offer only the actions that will succeed.
+    Visible to anyone who may list the namespace.
+
+    ---
+
+    :param namespace: Namespace name (path parameter).
+    :param auth: Optional authenticated principal (injected).
+    :param storage: Storage instance (injected).
+    :param acl: ACL cache instance (injected).
+    :returns: The caller's read, write and admin permissions.
+    :raises 404: If the namespace does not exist.
+    :raises 401: If anonymous and the namespace is not listable.
+    :raises 403: If the caller may not list the namespace.
+    """
+    if not storage.namespace_exists(namespace):
+        raise HTTPException(status_code=404, detail="Namespace not found")
+    require_browse(namespace, storage, acl, auth)
+    return _permissions(acl, acl.get(storage.namespace_dir(namespace)), auth)
 
 
 @router.delete("/{namespace}", status_code=204)
@@ -144,7 +208,7 @@ async def delete_namespace(
 ) -> None:
     """Delete a namespace and all its contents.
 
-    Only the namespace creator may delete a namespace.
+    Only the namespace owner may delete a namespace.
 
     ---
 
@@ -153,16 +217,16 @@ async def delete_namespace(
     :param storage: Storage instance (injected).
     :param acl: ACL cache instance (injected).
     :raises 404: If the namespace does not exist.
-    :raises 403: If the caller is not the namespace creator.
+    :raises 403: If the caller is not the namespace owner.
     """
     if not storage.namespace_exists(namespace):
         raise HTTPException(status_code=404, detail="Namespace not found")
     ns_dir = storage.namespace_dir(namespace)
-    creator = acl.get_creator(ns_dir)
-    if creator and auth.subject != creator:
+    owner = acl.get_owner(ns_dir)
+    if owner and auth.subject != owner:
         raise HTTPException(
             status_code=403,
-            detail="Only the namespace creator may delete it",
+            detail="Only the namespace owner may delete it",
         )
     try:
         storage.delete_namespace(namespace)
@@ -181,24 +245,24 @@ async def upsert_namespace_role(
 ) -> None:
     """Add or update a role in the namespace ACL.
 
-    Requires write access to the namespace.
+    Requires admin permission on the namespace.
 
     ---
 
     :param namespace: Namespace name (path parameter).
     :param role: Role name to add or update (path parameter).
-    :param body: Read and write permission flags.
+    :param body: Read, write and admin permission flags.
     :param auth: Authenticated principal (required, injected).
     :param storage: Storage instance (injected).
     :param acl: ACL cache instance (injected).
     :raises 404: If the namespace does not exist.
-    :raises 403: If the caller lacks write access.
+    :raises 403: If the caller lacks admin permission.
     """
     if not storage.namespace_exists(namespace):
         raise HTTPException(status_code=404, detail="Namespace not found")
-    require_write(namespace, storage, acl, auth)
+    require_admin(namespace, storage, acl, auth)
     try:
-        storage.update_namespace_acl(namespace, role, body.read, body.write)
+        storage.update_namespace_acl(namespace, role, body.read, body.write, body.admin)
     except NamespaceNotFound:
         raise HTTPException(status_code=404, detail="Namespace not found")
 
@@ -213,7 +277,7 @@ async def remove_namespace_role(
 ) -> None:
     """Remove a role from the namespace ACL.
 
-    Requires write access to the namespace.
+    Requires admin permission on the namespace.
 
     ---
 
@@ -223,11 +287,11 @@ async def remove_namespace_role(
     :param storage: Storage instance (injected).
     :param acl: ACL cache instance (injected).
     :raises 404: If the namespace does not exist.
-    :raises 403: If the caller lacks write access.
+    :raises 403: If the caller lacks admin permission.
     """
     if not storage.namespace_exists(namespace):
         raise HTTPException(status_code=404, detail="Namespace not found")
-    require_write(namespace, storage, acl, auth)
+    require_admin(namespace, storage, acl, auth)
     try:
         storage.remove_namespace_role(namespace, role)
     except NamespaceNotFound:
@@ -243,9 +307,9 @@ async def get_namespace_acl(
 ) -> AclOut:
     """Return the ACL for a namespace.
 
-    Requires write access to the namespace.  Only principals
+    Requires admin permission on the namespace.  Only principals
     that can already modify the ACL may read it, preventing
-    role enumeration by read-only users.
+    role enumeration by other users.
 
     ---
 
@@ -256,11 +320,11 @@ async def get_namespace_acl(
     :returns: Current ACL data including all role entries.
     :raises 404: If the namespace does not exist.
     :raises 401: If the caller is not authenticated.
-    :raises 403: If the caller lacks write access.
+    :raises 403: If the caller lacks admin permission.
     """
     if not storage.namespace_exists(namespace):
         raise HTTPException(status_code=404, detail="Namespace not found")
-    require_write(namespace, storage, acl, auth)
+    require_admin(namespace, storage, acl, auth)
     meta = storage.get_namespace_meta(namespace)
     access = meta.get("access", {})
     if not isinstance(access, dict):
@@ -272,6 +336,7 @@ async def get_namespace_acl(
             role=str(e.get("role", "")),
             read=bool(e.get("read", False)),
             write=bool(e.get("write", False)),
+            admin=bool(e.get("admin", False)),
         )
         for e in access.get("roles", [])
         if isinstance(e, dict)
@@ -293,7 +358,7 @@ async def update_namespace_acl_flags(
 ) -> None:
     """Update the public_read and browsable flags for a namespace.
 
-    Requires write access to the namespace.
+    Requires admin permission on the namespace.
 
     ---
 
@@ -303,11 +368,11 @@ async def update_namespace_acl_flags(
     :param storage: Storage instance (injected).
     :param acl: ACL cache instance (injected).
     :raises 404: If the namespace does not exist.
-    :raises 403: If the caller lacks write access.
+    :raises 403: If the caller lacks admin permission.
     """
     if not storage.namespace_exists(namespace):
         raise HTTPException(status_code=404, detail="Namespace not found")
-    require_write(namespace, storage, acl, auth)
+    require_admin(namespace, storage, acl, auth)
     try:
         storage.update_namespace_flags(namespace, body.public_read, body.browsable)
     except NamespaceNotFound:
@@ -323,9 +388,9 @@ async def transfer_namespace_owner(
 ) -> None:
     """Transfer namespace ownership to the authenticated caller.
 
-    Any principal with write access to the namespace (including the
-    current creator) may take ownership.  After this call, the caller
-    becomes the new creator and inherits all creator privileges.
+    Any principal with admin permission on the namespace (including
+    the current owner) may take ownership.  After this call, the caller
+    becomes the new owner and inherits all owner privileges.
 
     ---
 
@@ -334,11 +399,11 @@ async def transfer_namespace_owner(
     :param storage: Storage instance (injected).
     :param acl: ACL cache instance (injected).
     :raises 404: If the namespace does not exist.
-    :raises 403: If the caller lacks write access.
+    :raises 403: If the caller lacks admin permission.
     """
     if not storage.namespace_exists(namespace):
         raise HTTPException(status_code=404, detail="Namespace not found")
-    require_write(namespace, storage, acl, auth)
+    require_admin(namespace, storage, acl, auth)
     try:
         storage.transfer_ownership(
             namespace,

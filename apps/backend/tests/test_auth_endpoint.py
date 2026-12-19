@@ -251,7 +251,7 @@ def test_private_namespace_session_cookie_returns_200(
     ns_dir = storage.namespace_dir("privns")
     _write_ns_toml(
         ns_dir,
-        ('creator = "user@example.com"\n[access]\npublic_read = false\n'),
+        ('owner = "user@example.com"\n[access]\npublic_read = false\n'),
     )
 
     from app.auth import AuthContext
@@ -369,7 +369,7 @@ def test_private_namespace_sends_private_no_cache(
     storage.create_namespace("privns", public_read=False)
     _write_ns_toml(
         storage.namespace_dir("privns"),
-        'creator = "user@example.com"\n[access]\npublic_read = false\n',
+        'owner = "user@example.com"\n[access]\npublic_read = false\n',
     )
     context = AuthContext(subject="user@example.com", roles=[], raw_token="valid.jwt")
     monkeypatch.setattr(auth_mod, "validate_token", lambda token, settings: context)

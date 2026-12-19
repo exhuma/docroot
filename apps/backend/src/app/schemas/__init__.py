@@ -13,6 +13,7 @@ from app.schemas.namespace import (
     AclRoleOut,
     NamespaceIn,
     NamespaceOut,
+    PermissionsOut,
 )
 from app.schemas.project import ProjectIn, ProjectOut
 from app.schemas.refs import RefIn, RefOut
@@ -27,6 +28,7 @@ __all__ = [
     "NamespaceIn",
     "NamespaceOut",
     "NamespaceUsageOut",
+    "PermissionsOut",
     "ProjectIn",
     "ProjectOut",
     "RefIn",

@@ -43,6 +43,13 @@ tasks:
     cmds:
       - uv run --script scripts/gen_dev_token.py {{.CLI_ARGS}}
 
+  test-corpus:
+    desc: >
+      Write the ZIP archives used by the click-through runbooks to
+      deploy/dev/corpus
+    cmds:
+      - python3 scripts/make_test_corpus.py
+
   # ----------------------------------------------------------------
   # Build
   # ----------------------------------------------------------------
@@ -125,10 +132,17 @@ tasks:
     cmds:
       - uv run pytest
 
+  test:docs:
+    desc: Run the tests of the local Sphinx extensions
+    cmds:
+      - uv run --project apps/backend --extra docs --extra dev
+          pytest -p no:cacheprovider docs/_ext
+
   test:
     desc: Run all tests
     deps:
       - test:backend
+      - test:docs
 
   format:python:
     desc: Auto-format Python code with ruff

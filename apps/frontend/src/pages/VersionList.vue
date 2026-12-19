@@ -4,7 +4,7 @@
     <v-btn icon="mdi-arrow-left" :to="`/${namespace}`" />
     <v-toolbar-title> {{ namespace }}/{{ project }} — {{ t('versions') }} </v-toolbar-title>
     <v-spacer />
-    <v-btn v-if="isAuthenticated()" prepend-icon="mdi-upload" @click="uploadDialog = true">
+    <v-btn v-if="permissions.write" prepend-icon="mdi-upload" @click="uploadDialog = true">
       {{ t('upload') }}
     </v-btn>
     <AuthBar />
@@ -25,7 +25,10 @@
       :no-data-text="t('noVersions')"
     >
       <template #item.name="{ item }">
-        {{ item.name }}
+        <span v-if="item.build" class="text-medium-emphasis">
+          {{ buildLabel(item) }}
+        </span>
+        <template v-else>{{ item.name }}</template>
         <v-chip
           v-for="ref in item.refs"
           :key="ref"
@@ -45,7 +48,7 @@
           class="mr-1"
           label
           size="small"
-          :to="`/${namespace}/${project}/docs/${item.name}/${loc}`"
+          :to="`/${namespace}/${project}/docs/${docsName(item)}/${loc}`"
         >
           {{ loc }}
         </v-chip>
@@ -54,12 +57,12 @@
       <template #item.actions="{ item }">
         <div class="d-flex justify-end">
           <v-btn
-            v-if="isAuthenticated()"
+            v-if="permissions.write"
             density="compact"
             icon="mdi-tag-multiple"
             size="small"
             :title="t('manageRefs')"
-            @click="openRefDialog(item.name)"
+            @click="openRefDialog(item)"
           />
         </div>
       </template>
@@ -80,6 +83,7 @@
   <RefManageDialog
     v-if="refDialog && token"
     v-model="refDialog"
+    :label="refDialogLabel"
     :namespace="namespace"
     :project="project"
     :token="token"
@@ -89,26 +93,28 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { api, type VersionInfo } from '@/api'
-import { isAuthenticated, token } from '@/auth'
+import { api, NO_PERMISSIONS, type Permissions, type VersionInfo } from '@/api'
+import { token } from '@/auth'
 import AuthBar from '@/components/AuthBar.vue'
 import RefManageDialog from '@/components/RefManageDialog.vue'
 import UploadDialog from '@/components/UploadDialog.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const namespace = route.params.namespace as string
 const project = route.params.project as string
 
 const versions = ref<VersionInfo[]>([])
+const permissions = ref<Permissions>(NO_PERMISSIONS)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const uploadDialog = ref(false)
 const refDialog = ref(false)
 const refDialogVersion = ref('')
+const refDialogLabel = ref<string | undefined>()
 
 const headers = computed(() => [
   { title: t('version'), key: 'name', sortable: false, width: '180px' },
@@ -120,7 +126,10 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    versions.value = await api.listVersions(namespace, project, token.value)
+    ;[versions.value, permissions.value] = await Promise.all([
+      api.listVersions(namespace, project, token.value),
+      api.getPermissions(namespace, token.value),
+    ])
   } catch (error_) {
     error.value = (error_ as Error).message
   } finally {
@@ -133,10 +142,24 @@ async function onUploaded() {
   await load()
 }
 
-function openRefDialog(version: string) {
-  refDialogVersion.value = version
+function openRefDialog(item: VersionInfo) {
+  refDialogVersion.value = item.name
+  refDialogLabel.value = item.build ? buildLabel(item) : undefined
   refDialog.value = true
 }
 
+/** Label for a build: its key (the name without `@`) and upload time. */
+function buildLabel(item: VersionInfo): string {
+  const date = item.uploaded_at ? new Date(item.uploaded_at).toLocaleString(locale.value) : '?'
+  return t('buildLabel', { key: item.name.slice(1), date })
+}
+
+/** Name used in docs links: a build is reached through its first ref. */
+function docsName(item: VersionInfo): string {
+  return item.build ? (item.refs[0] ?? item.name) : item.name
+}
+
 onMounted(load)
+// Logging in or out changes what the caller may do here.
+watch(token, load)
 </script>

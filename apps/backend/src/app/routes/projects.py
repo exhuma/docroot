@@ -20,6 +20,7 @@ from app.slugify import slugify
 from app.storage import (
     FilesystemStorage,
     NamespaceNotFound,
+    ProjectExists,
     ProjectNotFound,
 )
 
@@ -96,6 +97,7 @@ async def create_project(
     :raises 404: If the namespace does not exist.
     :raises 401: If not authenticated.
     :raises 403: If the caller lacks write access.
+    :raises 409: If a project with the same slug exists.
     """
     if not storage.namespace_exists(namespace):
         raise HTTPException(status_code=404, detail="Namespace not found")
@@ -118,6 +120,11 @@ async def create_project(
         )
     except NamespaceNotFound:
         raise HTTPException(status_code=404, detail="Namespace not found")
+    except ProjectExists:
+        raise HTTPException(
+            status_code=409,
+            detail=f"A project named '{slug}' already exists",
+        )
     return ProjectOut(
         name=slug,
         display_name=body.name,

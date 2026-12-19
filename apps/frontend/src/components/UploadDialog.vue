@@ -3,7 +3,23 @@
     <v-card :title="t('uploadTitle')">
       <v-card-text>
         <v-file-input v-model="file" accept=".zip" :label="t('upload')" variant="outlined" />
-        <v-text-field v-model="versionName" class="mt-2" :label="t('version')" variant="outlined" />
+        <v-text-field
+          v-model="versionName"
+          class="mt-2"
+          :hint="t('versionOptionalHint')"
+          :label="t('version')"
+          persistent-hint
+          variant="outlined"
+        />
+        <v-text-field
+          v-if="!versionName"
+          v-model="buildKey"
+          class="mt-2"
+          :hint="t('buildKeyHint')"
+          :label="t('buildKeyLabel')"
+          persistent-hint
+          variant="outlined"
+        />
         <v-text-field
           v-model="localeName"
           class="mt-2"
@@ -33,7 +49,7 @@
         </v-btn>
         <v-btn
           color="primary"
-          :disabled="!file || !versionName || !localeName"
+          :disabled="!canSubmit"
           :loading="loading"
           @click="onSubmit"
         >
@@ -45,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api'
 
@@ -65,22 +81,35 @@ const { t } = useI18n()
 
 const file = ref<File | null>(null)
 const versionName = ref('')
+const buildKey = ref('')
 const localeName = ref('en')
 const refName = ref('latest')
 const loading = ref(false)
 const errorMsg = ref<string | null>(null)
 const successMsg = ref<string | null>(null)
 
+/** A version, or a build key with a ref; plus a file and a locale. */
+const canSubmit = computed(
+  () =>
+    !!file.value &&
+    !!localeName.value &&
+    (!!versionName.value || (!!buildKey.value && !!refName.value)),
+)
+
 async function onSubmit() {
   const f = file.value
-  if (!f || !versionName.value || !localeName.value) return
+  if (!f || !canSubmit.value) return
   loading.value = true
   errorMsg.value = null
   successMsg.value = null
   try {
     const form = new FormData()
     form.append('file', f)
-    form.append('version', versionName.value)
+    if (versionName.value) {
+      form.append('version', versionName.value)
+    } else {
+      form.append('build', buildKey.value)
+    }
     form.append('locale', localeName.value)
     if (refName.value) {
       form.append('ref', refName.value)

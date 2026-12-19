@@ -49,6 +49,11 @@ curl -s -X POST \
   -d '{"name": "myns", "public_read": false}'
 ```
 
+The URL name is derived from `name` (`"Café Docs"` becomes
+`cafe-docs`).  URL names are unique: when one is taken the
+request fails with `409` and the existing namespace is not
+changed.  The same holds for projects within a namespace.
+
 ### Upload documentation
 
 The project is created automatically on first upload.
@@ -68,14 +73,40 @@ projects/myproject/upload" \
 The ZIP must contain `index.html` at the archive root.
 
 The `ref` field is optional.  Omit it to upload the version
-without attaching any ref.
+without attaching any ref.  A version and locale can be
+uploaded only once.
+
+To publish floating docs, for example on every push to `main`,
+give a `build` key and a `ref` instead of `version`:
+
+```bash
+curl -s -X POST \
+  "https://docroot.example.com/api/namespaces/myns/\
+projects/myproject/upload" \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "file=@docs.zip" \
+  -F "build=$CI_COMMIT_SHA" \
+  -F "locale=en" \
+  -F "ref=main"
+```
+
+The key names one state of the docs: a commit SHA, a tag or a
+pipeline ID, never a branch name.  Upload every locale with the
+same key; they form one build, stored as `@<key>`, and the ref
+moves to it.  A build locale can be uploaded only once (409).  A
+new key starts an empty build, so locales are never carried over
+from the previous one, which is deleted unless another ref points
+to it.  Version names starting with `@` are reserved for builds
+and refused.
 
 ---
 
 ## Managing Refs
 
-Refs are named pointers to versions (like git tags or Docker
-tags).  `latest` is conventional but has no special meaning.
+Refs are named, movable pointers to versions (like git
+branches).  `latest` is conventional but has no special
+meaning.  The `version` of a ref may be a build (`@<key>`);
+setting another ref to it promotes that build.
 
 ```bash
 # Create or update a ref
@@ -91,7 +122,8 @@ curl -H "Authorization: Bearer $TOKEN" \
   https://docroot.example.com/api/namespaces/myns/\
 projects/myproject/refs
 
-# Delete a ref (the version is not affected)
+# Delete a ref (a named version is not affected; a build
+# that no ref points to any more is deleted)
 curl -X DELETE \
   -H "Authorization: Bearer $TOKEN" \
   https://docroot.example.com/api/namespaces/myns/\
@@ -108,7 +140,8 @@ updated or deleted.
 
 ACL roles can be managed via the API or through the
 **Manage Access** button (shield icon) on each namespace
-in the UI.  Write access to the namespace is required.
+in the UI.  This needs admin permission on the namespace: write
+permission, which a CI publisher needs, does not include it.
 
 ```bash
 # Read current ACL
@@ -119,7 +152,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 curl -X PUT \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"read": true, "write": true}' \
+  -d '{"role": "my-role", "read": true, "write": true}' \
   https://docroot.example.com/api/namespaces/myns/acl/roles/my-role
 
 # Revoke a role
@@ -141,11 +174,12 @@ when the backend is running.
 |---|---|---|
 | `GET` | `/api/namespaces` | List visible namespaces |
 | `POST` | `/api/namespaces` | Create a namespace |
-| `DELETE` | `/api/namespaces/{ns}` | Delete (creator only) |
-| `GET` | `/api/namespaces/{ns}/acl` | Read ACL |
-| `PUT` | `/api/namespaces/{ns}/acl/roles/{role}` | Add/update role |
-| `DELETE` | `/api/namespaces/{ns}/acl/roles/{role}` | Remove role |
-| `PATCH` | `/api/namespaces/{ns}/owner` | Transfer ownership |
+| `DELETE` | `/api/namespaces/{ns}` | Delete (owner only) |
+| `GET` | `/api/namespaces/{ns}/permissions` | Caller's permissions |
+| `GET` | `/api/namespaces/{ns}/acl` | Read ACL (admin) |
+| `PUT` | `/api/namespaces/{ns}/acl/roles/{role}` | Add/update role (admin) |
+| `DELETE` | `/api/namespaces/{ns}/acl/roles/{role}` | Remove role (admin) |
+| `PATCH` | `/api/namespaces/{ns}/owner` | Take ownership (admin) |
 | `GET` | `/api/namespaces/{ns}/projects` | List projects |
 | `POST` | `/api/namespaces/{ns}/projects` | Create a project |
 | `GET` | `/api/namespaces/{ns}/projects/{p}/versions` | List versions |

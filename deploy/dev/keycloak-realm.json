@@ -8,7 +8,8 @@
   "roles": {
     "realm": [
       {"name": "docroot-editor", "composite": false},
-      {"name": "docroot-reader", "composite": false}
+      {"name": "docroot-reader", "composite": false},
+      {"name": "docroot-publisher", "composite": false}
     ]
   },
   "clients": [
@@ -108,6 +109,24 @@
         }
       ],
       "realmRoles": ["docroot-reader"]
+    },
+    {
+      "username": "carol",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Carol",
+      "lastName": "Example",
+      "email": "carol@example.com",
+      "credentials": [
+        {"type": "password", "value": "carol", "temporary": false}
+      ],
+      "realmRoles": []
+    },
+    {
+      "username": "service-account-docroot-cli",
+      "enabled": true,
+      "serviceAccountClientId": "docroot-cli",
+      "realmRoles": ["docroot-publisher"]
     }
   ]
 }

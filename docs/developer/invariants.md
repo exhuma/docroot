@@ -22,7 +22,14 @@ These rules are mandatory and derive from `contract.md`.
 ## Data and Immutability Invariants
 
 - Storage path model must follow the locale-aware contract layout.
-- Version+locale artifacts are immutable once created.
+- Version+locale and build+locale artifacts are immutable once
+  created.  A build (`@<key>`) is named by the uploader; an upload
+  never carries locales over from another build.
+- A build that no ref points to is deleted when a ref moves away
+  from it or is deleted.  Named versions are never deleted by ref
+  changes.
+- Ref changes, build creation and build cleanup for one project
+  run under that project's ref lock.
 - Writes must be atomic; no partial version visibility.
 - `metadata.toml` is system-generated and not trusted from uploaded archives.
 - Refs in `refs/` are symlinks and must be written atomically.
@@ -38,6 +45,8 @@ These rules are mandatory and derive from `contract.md`.
 
 - Authentication is stateless JWT validation via JWKS.
 - Write operations require valid JWT and namespace ACL write permission.
+- ACL changes and ownership transfer require namespace ACL admin
+  permission; write never implies admin.
 - Public read behavior is controlled only by namespace ACL.
 - Upload ZIP validation must reject traversal and symlink entries.
 - Upload validation must enforce extracted size and file-count limits.

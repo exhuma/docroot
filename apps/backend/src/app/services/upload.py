@@ -20,13 +20,37 @@ from app.zipvalidator import validate_zip
 _log = get_logger(__name__)
 
 
+def _extract(zip_path: Path, extract_dir: Path) -> None:
+    """Extract a validated archive, skipping metadata and symlinks.
+
+    An uploaded ``metadata.toml`` is dropped because the server
+    writes its own.  Symlink entries are skipped as a second line
+    of defence; :func:`validate_zip` already rejects them.
+
+    :param zip_path: Archive that passed :func:`validate_zip`.
+    :param extract_dir: Empty directory to extract into.
+    :raises ValueError: If an entry's data is corrupt.
+    """
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            for member in zf.infolist():
+                if member.filename == "metadata.toml":
+                    continue
+                if stat.S_ISLNK(member.external_attr >> 16):
+                    continue
+                zf.extract(member, extract_dir)
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"Archive is corrupt: {exc}") from exc
+
+
 async def install_upload(
     file: UploadFile,
     namespace: str,
     project: str,
-    version: str,
+    version: str | None,
     locale: str,
     ref: str | None,
+    build: str | None,
     uploader_subject: str,
     upload_timestamp: str | None,
     storage: FilesystemStorage,
@@ -42,9 +66,11 @@ async def install_upload(
     :param file: Uploaded ZIP file.
     :param namespace: Target namespace name.
     :param project: Target project name.
-    :param version: Target version string.
+    :param version: Target version string, or None for a build.
     :param locale: Target locale code.
-    :param ref: Optional ref name to assign after install.
+    :param ref: Ref name to assign after install; required with
+        *build*.
+    :param build: Build key, instead of *version*.
     :param uploader_subject: JWT subject of the uploader.
     :param upload_timestamp: ISO 8601 timestamp; defaults to now.
     :param storage: Storage instance.
@@ -57,7 +83,7 @@ async def install_upload(
         "Upload started: %s/%s/%s/%s by %s",
         namespace,
         project,
-        version,
+        version or f"(build {build} for ref {ref})",
         locale,
         uploader_subject,
     )
@@ -69,8 +95,11 @@ async def install_upload(
         zip_path = tmpdir / "upload.zip"
         zip_path.write_bytes(await file.read())
 
+        extract_dir = tmpdir / "content"
+        extract_dir.mkdir()
         try:
             validate_zip(zip_path)
+            _extract(zip_path, extract_dir)
         except ValueError as exc:
             _log.warning(
                 "Upload rejected (invalid ZIP): %s/%s/%s/%s — %s",
@@ -82,28 +111,31 @@ async def install_upload(
             )
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-        extract_dir = tmpdir / "content"
-        extract_dir.mkdir()
-        with zipfile.ZipFile(zip_path) as zf:
-            for member in zf.infolist():
-                if member.filename == "metadata.toml":
-                    continue
-                unix_mode = member.external_attr >> 16
-                if stat.S_ISLNK(unix_mode):
-                    continue
-                zf.extract(member, extract_dir)
-
         try:
-            storage.create_version(
-                namespace,
-                project,
-                version,
-                locale,
-                extract_dir,
-                ref,
-                uploader_subject,
-                upload_timestamp,
-            )
+            if build is not None and ref is not None:
+                storage.create_build(
+                    namespace,
+                    project,
+                    build,
+                    ref,
+                    locale,
+                    extract_dir,
+                    uploader_subject,
+                    upload_timestamp,
+                )
+            elif version is not None:
+                storage.create_version(
+                    namespace,
+                    project,
+                    version,
+                    locale,
+                    extract_dir,
+                    ref,
+                    uploader_subject,
+                    upload_timestamp,
+                )
+            else:
+                raise ValueError("An upload needs a version, or a build and a ref")
         except VersionConflict:
             raise HTTPException(
                 status_code=409,

@@ -33,7 +33,7 @@
         v-for="ns in namespaces"
         :key="ns.name"
         link
-        :subtitle="ns.creator ? t('createdBy', { creator: creatorLabel(ns) }) : undefined"
+        :subtitle="ns.owner ? t('ownedBy', { owner: ownerLabel(ns) }) : undefined"
         :title="ns.display_name || ns.name"
         :to="`/${ns.name}`"
       >
@@ -51,7 +51,7 @@
             {{ t('browsable') }}
           </v-chip>
           <v-btn
-            v-if="isAuthenticated()"
+            v-if="ns.permissions.admin"
             class="mr-1"
             density="compact"
             icon="mdi-shield-account"
@@ -61,7 +61,7 @@
             @click.prevent="openAcl(ns.name)"
           />
           <v-btn
-            v-if="isAuthenticated() && ns.creator !== currentSub"
+            v-if="ns.permissions.admin && ns.owner !== currentSub"
             density="compact"
             size="small"
             variant="text"
@@ -143,26 +143,26 @@ const aclNamespace = ref('')
 const currentSub = computed(() => getSubject() ?? '')
 
 /**
- * Return a human-readable label for a namespace creator.
+ * Return a human-readable label for a namespace owner.
  *
  * When the stored ``sub`` matches the current user's subject the
  * display name from the JWT (``name`` / ``preferred_username`` /
  * ``email`` / ``sub``) is returned so the UI shows a friendly name
  * rather than a raw identifier — the IDP always has precedence for
  * the current user.  For other users the stored
- * ``creator_display_name`` is used when available, falling back to
+ * ``owner_display_name`` is used when available, falling back to
  * the raw ``sub`` value.
  *
  * The ``||`` chain intentionally falls through on empty strings so
  * that any missing or blank value is replaced by the next fallback.
  */
-function creatorLabel(ns: Namespace): string {
-  if (ns.creator === currentSub.value) {
+function ownerLabel(ns: Namespace): string {
+  if (ns.owner === currentSub.value) {
     // IDP has precedence: use live display name from the JWT.
-    return getDisplayName() || ns.creator_display_name || ns.creator
+    return getDisplayName() || ns.owner_display_name || ns.owner
   }
   // Use the weak-reference display name stored at creation/takeover.
-  return ns.creator_display_name || ns.creator
+  return ns.owner_display_name || ns.owner
 }
 
 async function load() {

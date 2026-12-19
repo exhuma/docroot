@@ -17,6 +17,8 @@ import secrets
 import shutil
 import tomllib
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -25,6 +27,19 @@ import tomlkit
 from app.logging import get_logger
 
 _log = get_logger(__name__)
+
+
+BUILD_PREFIX = "@"
+"""Name prefix that keeps build directories apart from named versions."""
+
+
+def is_build(version: str) -> bool:
+    """Tell whether *version* names a build.
+
+    :param version: Version directory name.
+    :returns: True for names starting with :data:`BUILD_PREFIX`.
+    """
+    return version.startswith(BUILD_PREFIX)
 
 
 class VersionConflict(Exception):
@@ -49,6 +64,14 @@ class ProjectNotFound(Exception):
 
 class RefNotFound(Exception):
     """Raised when a named ref does not exist."""
+
+
+class NamespaceExists(Exception):
+    """Raised when a namespace with the same name already exists."""
+
+
+class ProjectExists(Exception):
+    """Raised when a project with the same name already exists."""
 
 
 @dataclass
@@ -98,34 +121,59 @@ def _write_toml_simple(
     path.write_text(tomlkit.dumps(doc), encoding="utf-8")
 
 
+def _write_upload_metadata(
+    source_dir: Path,
+    uploader_subject: str,
+    upload_timestamp: str,
+    locale: str,
+) -> None:
+    """Replace any uploaded ``metadata.toml`` with the server-generated one.
+
+    :param source_dir: Extracted upload content.
+    :param uploader_subject: JWT subject of the uploader.
+    :param upload_timestamp: ISO 8601 timestamp string.
+    :param locale: Two-letter locale code.
+    """
+    (source_dir / "metadata.toml").unlink(missing_ok=True)
+    _write_toml_simple(
+        source_dir / "metadata.toml",
+        {
+            "upload_timestamp": upload_timestamp or "",
+            "uploader_subject": uploader_subject or "",
+            "locale": locale,
+        },
+    )
+
+
 def _write_namespace_toml(
     path: Path,
-    creator: str,
+    owner: str,
     public_read: bool,
     roles: list[dict[str, object]],
     versioning: str = "",
     browsable: bool = True,
-    creator_display_name: str = "",
+    owner_display_name: str = "",
     display_name: str = "",
 ) -> None:
     """Write the namespace.toml access-control file.
 
     :param path: Destination path.
-    :param creator: Subject of the user who created the namespace.
+    :param owner: Subject of the user who created the namespace.
     :param public_read: Whether the namespace is publicly readable.
-    :param roles: List of role dicts with 'role', 'read', 'write'.
+    :param roles: List of role dicts with 'role', 'read', 'write'
+        and 'admin'.
     :param versioning: Optional versioning scheme name or regex.
     :param browsable: Whether unauthenticated callers may list
         this namespace and its contents without gaining doc access.
-    :param creator_display_name: Human-readable name for the
-        creator, stored as a weak-reference.  May be out of sync
+    :param owner_display_name: Human-readable name for the
+        owner, stored as a weak-reference.  May be out of sync
         with the IDP; IDP values always take precedence.
     :param display_name: Human-readable namespace display name.
     """
     doc = tomlkit.document()
-    doc.add("creator", creator)
-    if creator_display_name:
-        doc.add("creator_display_name", creator_display_name)
+    doc.add("owner", owner)
+    if owner_display_name:
+        doc.add("owner_display_name", owner_display_name)
     if display_name:
         doc.add("display_name", display_name)
     if versioning:
@@ -140,6 +188,7 @@ def _write_namespace_toml(
             t.add("role", str(role_entry.get("role", "")))
             t.add("read", bool(role_entry.get("read", False)))
             t.add("write", bool(role_entry.get("write", False)))
+            t.add("admin", bool(role_entry.get("admin", False)))
             roles_aot.append(t)
         access.add("roles", roles_aot)
     doc.add("access", access)
@@ -324,48 +373,54 @@ class FilesystemStorage:
     def create_namespace(
         self,
         name: str,
-        creator: str = "",
+        owner: str = "",
         public_read: bool = False,
         roles: list[dict[str, object]] | None = None,
         versioning: str = "",
         browsable: bool = True,
-        creator_display_name: str = "",
+        owner_display_name: str = "",
         display_name: str = "",
     ) -> None:
         """Create a namespace directory with a default ACL file.
 
-        The creator is stored in namespace.toml and automatically
-        granted write access (in addition to any supplied roles).
-        The ``creator_display_name`` is stored as a weak-reference
+        Names are unique: creating the directory is the claim, so of
+        two concurrent requests for one name exactly one succeeds.
+        The owner is stored in namespace.toml and automatically
+        granted read, write and admin (in addition to any supplied
+        roles).
+        The ``owner_display_name`` is stored as a weak-reference
         for display purposes; the IDP always has precedence.
 
         :param name: Namespace slug (filesystem directory name).
-        :param creator: Subject of the creating user.
+        :param owner: Subject of the creating user, who becomes owner.
         :param public_read: Whether to allow public read access.
         :param roles: Additional ACL role entries.
         :param versioning: Versioning scheme name or regex string.
         :param browsable: Whether unauthenticated callers may list
             this namespace without gaining doc access.
-        :param creator_display_name: Human-readable name for the
-            creator stored as a weak-reference.
+        :param owner_display_name: Human-readable name for the
+            owner stored as a weak-reference.
         :param display_name: Human-readable namespace display name.
+        :raises NamespaceExists: If the namespace already exists.
         """
         ns_dir = self._namespace_dir(name)
-        ns_dir.mkdir(parents=True, exist_ok=True)
-        (ns_dir / "projects").mkdir(exist_ok=True)
-        toml_path = ns_dir / "namespace.toml"
-        if not toml_path.exists():
-            all_roles: list[dict[str, object]] = list(roles or [])
-            _write_namespace_toml(
-                toml_path,
-                creator=creator,
-                public_read=public_read,
-                roles=all_roles,
-                versioning=versioning,
-                browsable=browsable,
-                creator_display_name=creator_display_name,
-                display_name=display_name,
-            )
+        ns_dir.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            ns_dir.mkdir()
+        except FileExistsError:
+            _log.warning("Namespace already exists: %s", name)
+            raise NamespaceExists(name) from None
+        (ns_dir / "projects").mkdir()
+        _write_namespace_toml(
+            ns_dir / "namespace.toml",
+            owner=owner,
+            public_read=public_read,
+            roles=list(roles or []),
+            versioning=versioning,
+            browsable=browsable,
+            owner_display_name=owner_display_name,
+            display_name=display_name,
+        )
         _log.info("Namespace created: %s", name)
 
     def delete_namespace(self, name: str) -> None:
@@ -495,22 +550,26 @@ class FilesystemStorage:
         :param display_name: Human-readable project display name.
         :param versioning: Versioning scheme name or regex string.
         :raises NamespaceNotFound: If the namespace does not exist.
+        :raises ProjectExists: If the project already exists.
         """
         ns_dir = self._namespace_dir(namespace)
         if not ns_dir.exists():
             _log.warning("Namespace not found: %s", namespace)
             raise NamespaceNotFound(namespace)
         proj_dir = self._project_dir(namespace, project)
-        proj_dir.mkdir(parents=True, exist_ok=True)
-        (proj_dir / "versions").mkdir(exist_ok=True)
-        (proj_dir / "refs").mkdir(exist_ok=True)
-        toml_path = proj_dir / "project.toml"
-        if not toml_path.exists():
-            _write_project_toml(
-                toml_path,
-                display_name or project,
-                versioning=versioning,
-            )
+        proj_dir.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            proj_dir.mkdir()
+        except FileExistsError:
+            _log.warning("Project already exists: %s/%s", namespace, project)
+            raise ProjectExists(project) from None
+        (proj_dir / "versions").mkdir()
+        (proj_dir / "refs").mkdir()
+        _write_project_toml(
+            proj_dir / "project.toml",
+            display_name or project,
+            versioning=versioning,
+        )
         _log.info("Project created: %s/%s", namespace, project)
 
     def delete_project(self, namespace: str, project: str) -> None:
@@ -600,17 +659,8 @@ class FilesystemStorage:
                     )
                     raise VersionConflict(f"{namespace}/{project}/{version}/{locale}")
 
-                uploaded_meta = source_dir / "metadata.toml"
-                if uploaded_meta.exists():
-                    uploaded_meta.unlink()
-
-                _write_toml_simple(
-                    source_dir / "metadata.toml",
-                    {
-                        "upload_timestamp": (upload_timestamp or ""),
-                        "uploader_subject": (uploader_subject or ""),
-                        "locale": locale,
-                    },
+                _write_upload_metadata(
+                    source_dir, uploader_subject, upload_timestamp, locale
                 )
 
                 self._atomic_move(source_dir, final_path)
@@ -678,12 +728,12 @@ class FilesystemStorage:
         if not remaining_locales:
             shutil.rmtree(version_dir, ignore_errors=True)
 
-    def list_versions(self, namespace: str, project: str) -> list[str]:
-        """Return a sorted list of version names for a project.
+    def _version_entries(self, namespace: str, project: str) -> list[str]:
+        """Return the names of all version directories, sorted.
 
         :param namespace: Namespace name.
         :param project: Project name.
-        :returns: Sorted list of version strings.
+        :returns: Named versions and builds.
         """
         versions_dir = self._versions_dir(namespace, project)
         if not versions_dir.exists():
@@ -693,6 +743,48 @@ class FilesystemStorage:
             for d in versions_dir.iterdir()
             if d.is_dir() and not d.name.startswith(".")
         )
+
+    def list_versions(self, namespace: str, project: str) -> list[str]:
+        """Return a sorted list of named versions for a project.
+
+        Builds are excluded; see :meth:`list_builds`.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        :returns: Sorted list of version strings.
+        """
+        return [v for v in self._version_entries(namespace, project) if not is_build(v)]
+
+    def list_builds(self, namespace: str, project: str) -> list[str]:
+        """Return the builds of a project, sorted by name.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        :returns: Sorted list of ``@<key>`` names.
+        """
+        return [v for v in self._version_entries(namespace, project) if is_build(v)]
+
+    def get_upload_timestamp(
+        self, namespace: str, project: str, version: str
+    ) -> str | None:
+        """Return the latest upload timestamp among a version's locales.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        :param version: Version or build name.
+        :returns: ISO 8601 timestamp from ``metadata.toml``, or None.
+        """
+        stamps = []
+        for locale in self.list_locales(namespace, project, version):
+            meta = self._locale_path(namespace, project, version, locale)
+            try:
+                data = tomllib.loads((meta / "metadata.toml").read_text())
+            except OSError, tomllib.TOMLDecodeError:
+                continue
+            stamp = data.get("upload_timestamp")
+            if isinstance(stamp, str) and stamp:
+                stamps.append(stamp)
+        return max(stamps, default=None)
 
     def list_locales(self, namespace: str, project: str, version: str) -> list[str]:
         """Return a sorted list of available locales for a version.
@@ -711,6 +803,69 @@ class FilesystemStorage:
             if d.is_dir() and not d.name.startswith(".")
         )
 
+    @contextmanager
+    def _ref_lock(self, namespace: str, project: str) -> Iterator[None]:
+        """Serialize ref changes, build creation and cleanup per project.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        """
+        refs_dir = self._refs_dir(namespace, project)
+        refs_dir.mkdir(parents=True, exist_ok=True)
+        with open(refs_dir / ".lock", "w") as lock_file:
+            fcntl.flock(lock_file, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lock_file, fcntl.LOCK_UN)
+
+    def _read_ref(self, namespace: str, project: str, ref_name: str) -> str | None:
+        """Return the version a ref points to, or None if it does not exist.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        :param ref_name: Ref name.
+        :returns: Target version name or None.
+        """
+        link = self._refs_dir(namespace, project) / ref_name
+        if not link.is_symlink():
+            return None
+        return Path(os.readlink(link)).name
+
+    def _write_ref(
+        self, namespace: str, project: str, ref_name: str, version: str
+    ) -> None:
+        """Atomically point *ref_name* at *version*.  Caller holds the lock.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        :param ref_name: Ref name.
+        :param version: Target version or build name.
+        """
+        refs_dir = self._refs_dir(namespace, project)
+        tmp_link = refs_dir / f".ref_{os.getpid()}_{uuid.uuid4().hex}"
+        os.symlink(f"../versions/{version}", tmp_link)
+        os.replace(tmp_link, refs_dir / ref_name)
+        _log.info("Ref set: %s/%s %s -> %s", namespace, project, ref_name, version)
+
+    def _collect_build(self, namespace: str, project: str, version: str | None) -> None:
+        """Delete *version* if it is a build no ref points to.
+
+        Caller holds the ref lock.  Named versions are never deleted.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        :param version: Former ref target, or None.
+        """
+        if version is None or not is_build(version):
+            return
+        if version in self.list_refs(namespace, project).values():
+            return
+        shutil.rmtree(
+            self._version_dir(namespace, project, version), ignore_errors=True
+        )
+        _log.info("Unreferenced build deleted: %s/%s %s", namespace, project, version)
+
     def set_ref(
         self,
         namespace: str,
@@ -721,27 +876,69 @@ class FilesystemStorage:
         """Atomically create or update a ref pointing to *version*.
 
         The ref is stored as a symlink inside the project's
-        ``refs/`` directory, pointing to
-        ``../versions/{version}``.
+        ``refs/`` directory, pointing to ``../versions/{version}``.
+        A build the ref pointed to before is deleted when no
+        other ref points to it.
 
         :param namespace: Namespace name.
         :param project: Project name.
         :param ref_name: Ref name (e.g. ``"latest"``).
-        :param version: Version string the ref should point to.
+        :param version: Version or build name the ref should point to.
         """
-        refs_dir = self._refs_dir(namespace, project)
-        refs_dir.mkdir(parents=True, exist_ok=True)
-        tmp_name = f".ref_{os.getpid()}_{uuid.uuid4().hex}"
-        tmp_link = refs_dir / tmp_name
-        os.symlink(f"../versions/{version}", tmp_link)
-        os.replace(tmp_link, refs_dir / ref_name)
-        _log.info(
-            "Ref set: %s/%s %s -> %s",
-            namespace,
-            project,
-            ref_name,
-            version,
-        )
+        with self._ref_lock(namespace, project):
+            previous = self._read_ref(namespace, project, ref_name)
+            self._write_ref(namespace, project, ref_name, version)
+            if previous != version:
+                self._collect_build(namespace, project, previous)
+
+    def create_build(
+        self,
+        namespace: str,
+        project: str,
+        build_key: str,
+        ref_name: str,
+        locale: str,
+        source_dir: Path,
+        uploader_subject: str,
+        upload_timestamp: str,
+    ) -> str:
+        """Install an upload as a locale of build *build_key*; move *ref_name*.
+
+        The uploader names the build, so the locales uploaded under
+        one key form one build.  Like a named version, a build
+        locale is never replaced.  The build the ref pointed to
+        before is deleted when no other ref points to it.
+
+        :param namespace: Namespace name.
+        :param project: Project name.
+        :param build_key: Uploader-chosen build key, without prefix.
+        :param ref_name: Ref to move to the build.
+        :param locale: Two-letter locale code of the upload.
+        :param source_dir: Directory with extracted ZIP content.
+        :param uploader_subject: JWT subject of the uploader.
+        :param upload_timestamp: ISO 8601 timestamp string.
+        :returns: Name of the build (``@<key>``).
+        :raises VersionConflict: If the build already has *locale*.
+        """
+        build = f"{BUILD_PREFIX}{build_key}"
+        # The ref lock keeps cleanup from deleting the build between
+        # installing the locale and pointing the ref at it.
+        with self._ref_lock(namespace, project):
+            self.create_version(
+                namespace,
+                project,
+                build,
+                locale,
+                source_dir,
+                None,
+                uploader_subject,
+                upload_timestamp,
+            )
+            previous = self._read_ref(namespace, project, ref_name)
+            self._write_ref(namespace, project, ref_name, build)
+            if previous != build:
+                self._collect_build(namespace, project, previous)
+        return build
 
     def get_ref(
         self,
@@ -792,21 +989,21 @@ class FilesystemStorage:
     ) -> None:
         """Delete a named ref.
 
+        A build the ref pointed to is deleted when no other
+        ref points to it.
+
         :param namespace: Namespace name.
         :param project: Project name.
         :param ref_name: Ref name to delete.
         :raises RefNotFound: If the ref does not exist.
         """
-        link = self._refs_dir(namespace, project) / ref_name
-        if not link.is_symlink():
-            raise RefNotFound(ref_name)
-        link.unlink()
-        _log.info(
-            "Ref deleted: %s/%s %s",
-            namespace,
-            project,
-            ref_name,
-        )
+        with self._ref_lock(namespace, project):
+            previous = self._read_ref(namespace, project, ref_name)
+            if previous is None:
+                raise RefNotFound(ref_name)
+            (self._refs_dir(namespace, project) / ref_name).unlink()
+            _log.info("Ref deleted: %s/%s %s", namespace, project, ref_name)
+            self._collect_build(namespace, project, previous)
 
     def resolve_version(
         self,
@@ -894,24 +1091,26 @@ class FilesystemStorage:
         role: str,
         read: bool,
         write: bool,
+        admin: bool = False,
     ) -> None:
         """Add or update a role entry in the namespace ACL.
 
         If a role with the given name already exists, updates its
-        read/write flags. Otherwise appends a new entry.
+        flags. Otherwise appends a new entry.
 
         :param namespace: Namespace name.
         :param role: Role string to add or update.
         :param read: Whether to grant read access.
         :param write: Whether to grant write access.
+        :param admin: Whether to grant administration.
         :raises NamespaceNotFound: If the namespace does not exist.
         """
         ns_dir = self._namespace_dir(namespace)
         if not ns_dir.exists():
             raise NamespaceNotFound(namespace)
         meta = self.get_namespace_meta(namespace)
-        creator = str(meta.get("creator", ""))
-        creator_display_name = str(meta.get("creator_display_name", ""))
+        owner = str(meta.get("owner", ""))
+        owner_display_name = str(meta.get("owner_display_name", ""))
         display_name = str(meta.get("display_name", ""))
         versioning = str(meta.get("versioning", ""))
         access = meta.get("access", {})
@@ -926,15 +1125,15 @@ class FilesystemStorage:
             if entry.get("role") == role:
                 continue
             roles.append(dict(entry))
-        roles.append({"role": role, "read": read, "write": write})
+        roles.append({"role": role, "read": read, "write": write, "admin": admin})
         _write_namespace_toml(
             ns_dir / "namespace.toml",
-            creator=creator,
+            owner=owner,
             public_read=public_read,
             roles=roles,
             versioning=versioning,
             browsable=browsable,
-            creator_display_name=creator_display_name,
+            owner_display_name=owner_display_name,
             display_name=display_name,
         )
 
@@ -949,8 +1148,8 @@ class FilesystemStorage:
         if not ns_dir.exists():
             raise NamespaceNotFound(namespace)
         meta = self.get_namespace_meta(namespace)
-        creator = str(meta.get("creator", ""))
-        creator_display_name = str(meta.get("creator_display_name", ""))
+        owner = str(meta.get("owner", ""))
+        owner_display_name = str(meta.get("owner_display_name", ""))
         display_name = str(meta.get("display_name", ""))
         versioning = str(meta.get("versioning", ""))
         access = meta.get("access", {})
@@ -965,12 +1164,12 @@ class FilesystemStorage:
         ]
         _write_namespace_toml(
             ns_dir / "namespace.toml",
-            creator=creator,
+            owner=owner,
             public_read=public_read,
             roles=roles,
             versioning=versioning,
             browsable=browsable,
-            creator_display_name=creator_display_name,
+            owner_display_name=owner_display_name,
             display_name=display_name,
         )
 
@@ -994,8 +1193,8 @@ class FilesystemStorage:
         if not ns_dir.exists():
             raise NamespaceNotFound(namespace)
         meta = self.get_namespace_meta(namespace)
-        creator = str(meta.get("creator", ""))
-        creator_display_name = str(meta.get("creator_display_name", ""))
+        owner = str(meta.get("owner", ""))
+        owner_display_name = str(meta.get("owner_display_name", ""))
         display_name = str(meta.get("display_name", ""))
         versioning = str(meta.get("versioning", ""))
         access = meta.get("access", {})
@@ -1006,12 +1205,12 @@ class FilesystemStorage:
         ]
         _write_namespace_toml(
             ns_dir / "namespace.toml",
-            creator=creator,
+            owner=owner,
             public_read=public_read,
             roles=roles,
             versioning=versioning,
             browsable=browsable,
-            creator_display_name=creator_display_name,
+            owner_display_name=owner_display_name,
             display_name=display_name,
         )
 
@@ -1024,7 +1223,7 @@ class FilesystemStorage:
         """Transfer namespace ownership to a new owner.
 
         Rewrites namespace.toml preserving all other fields while
-        updating the ``creator`` and ``creator_display_name``
+        updating the ``owner`` and ``owner_display_name``
         fields.
 
         :param namespace: Namespace name.
@@ -1049,12 +1248,12 @@ class FilesystemStorage:
         ]
         _write_namespace_toml(
             ns_dir / "namespace.toml",
-            creator=new_owner,
+            owner=new_owner,
             public_read=public_read,
             roles=roles,
             versioning=versioning,
             browsable=browsable,
-            creator_display_name=new_owner_display_name,
+            owner_display_name=new_owner_display_name,
             display_name=display_name,
         )
         _log.info(

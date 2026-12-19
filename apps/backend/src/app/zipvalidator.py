@@ -25,6 +25,7 @@ def validate_zip(zip_path: Path) -> None:
     - No absolute-path entries
     - No symlink entries
     - Archive contains a top-level ``index.html``
+    - The file is a readable ZIP archive at all
 
     :param zip_path: Path to the ZIP file to validate.
     :raises ValueError: With a description of the violation.
@@ -33,7 +34,11 @@ def validate_zip(zip_path: Path) -> None:
     max_files = settings.zip_max_files
     max_bytes = settings.zip_max_extracted_mb * 1024 * 1024
 
-    with zipfile.ZipFile(zip_path) as zf:
+    try:
+        zf = zipfile.ZipFile(zip_path)
+    except zipfile.BadZipFile as exc:
+        raise ValueError("File is not a ZIP archive") from exc
+    with zf:
         members = zf.infolist()
 
         if len(members) > max_files:

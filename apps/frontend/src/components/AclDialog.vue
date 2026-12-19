@@ -49,6 +49,7 @@
                 <th>{{ t('aclRoleName') }}</th>
                 <th style="align: center">{{ t('aclCanRead') }}</th>
                 <th style="align: center">{{ t('aclCanWrite') }}</th>
+                <th style="align: center">{{ t('aclCanAdmin') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -68,6 +69,15 @@
                 <td class="text-center">
                   <v-checkbox
                     v-model="row.write"
+                    density="compact"
+                    hide-details
+                    :loading="row.saving"
+                    @change="save(row)"
+                  />
+                </td>
+                <td class="text-center">
+                  <v-checkbox
+                    v-model="row.admin"
                     density="compact"
                     hide-details
                     :loading="row.saving"
@@ -159,6 +169,7 @@ async function load() {
         role: roleName,
         read: existing?.read ?? false,
         write: existing?.write ?? false,
+        admin: existing?.admin ?? false,
         saving: false,
       }
     })
@@ -194,9 +205,16 @@ async function save(row: Row) {
   saveError.value = null
   row.saving = true
   try {
-    await (!row.read && !row.write
+    await (!row.read && !row.write && !row.admin
       ? api.removeAclRole(props.namespace, row.role, token.value)
-      : api.upsertAclRole(props.namespace, row.role, row.read, row.write, token.value))
+      : api.upsertAclRole(
+          props.namespace,
+          row.role,
+          row.read,
+          row.write,
+          row.admin,
+          token.value,
+        ))
   } catch (error) {
     saveError.value = (error as Error).message ?? 'Save failed'
   } finally {

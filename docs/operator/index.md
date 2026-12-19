@@ -336,13 +336,21 @@ through the ACL API described below.
 
 | Field | Description |
 |---|---|
-| `creator` | `sub` claim of the creator. Only this user may delete the namespace. |
-| `creator_display_name` | Informational display name for the creator. Set automatically on login; may lag behind the IDP. |
+| `owner` | `sub` claim of the owner. Only this user may delete the namespace. |
+| `owner_display_name` | Informational display name for the owner. Set automatically on login; may lag behind the IDP. |
 | `display_name` | Human-readable label for the namespace shown in the UI. |
 | `versioning` | Sort scheme: `semver`, `calver`, `pep440`, or a custom regex. |
 | `public_read` | Allow unauthenticated read access to docs. |
 | `browsable` | Allow unauthenticated callers to list the namespace and its projects/versions without granting doc access (default `true`). |
-| Role `read` / `write` | Grant read or write access to users holding that role from the JWT. Matching is **case-insensitive**. |
+| Role `read` / `write` / `admin` | Grant access to users holding that role from the JWT. Matching is **case-insensitive**. |
+
+Permissions:
+
+- **read**: read the docs.
+- **write**: create and delete projects, upload, delete
+  versions, set and delete refs.  Give a CI publisher write.
+- **admin**: change roles, `public_read`, `browsable` and the
+  owner.  Implies read and write.  The owner always has admin.
 
 Docs of a namespace without `public_read` are sent with
 `Cache-Control: private, no-cache`: browsers check with Docroot
@@ -364,11 +372,11 @@ reference; see the *Data Layout* section for the storage path.
 
 ### ACL API
 
-All ACL mutations require a valid JWT with write access to
-the namespace.
+Reading and changing the ACL requires admin permission on the
+namespace.
 
 ```bash
-# Read the current ACL (write access required)
+# Read the current ACL
 curl -H "Authorization: Bearer $TOKEN" \
   https://docroot.example.com/api/namespaces/myns/acl
 
@@ -376,7 +384,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 curl -X PUT \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"read": true, "write": true}' \
+  -d '{"role": "docroot-editor", "read": true, "write": true}' \
   https://docroot.example.com/api/namespaces/myns/acl/roles/docroot-editor
 
 # Revoke a role
@@ -386,14 +394,22 @@ curl -X DELETE \
 ```
 
 The **Manage Access** button (shield icon) in the UI provides
-a graphical alternative: it shows a table of the current
-user's JWT roles with toggles for read/write permissions.
+a graphical alternative for administrators: it shows a table of
+the current user's JWT roles with toggles for read, write and
+admin.
 
-### Ownership transfer
+### Ownership
 
-The `creator` field controls who may delete the namespace.
-If the original creator is no longer available, any user with
-write access can claim ownership:
+Any logged-in user may create a namespace and becomes its owner,
+with read, write and admin on it.  Docroot has no instance-wide
+administrator: every permission comes from a namespace's own ACL,
+so teams manage their namespaces without an operator.
+
+The `owner` field controls who may delete the namespace.  To hand
+a namespace over, the owner gives **admin** to a role the
+successor holds; the successor then takes ownership.  If the owner
+has left, any user with admin permission can claim ownership the
+same way:
 
 ```bash
 curl -X PATCH \
@@ -401,7 +417,7 @@ curl -X PATCH \
   https://docroot.example.com/api/namespaces/myns/owner
 ```
 
-After this call the caller becomes the new creator.
+After this call the caller becomes the new owner.
 
 ---
 
@@ -453,6 +469,8 @@ Generate a token and paste it into the UI with **Set token**:
 ```bash
 task gen-token -- --as alice    # docroot-editor
 task gen-token -- --as bob      # docroot-reader
+task gen-token -- --as carol    # no role
+task gen-token -- --as ci       # docroot-publisher
 ```
 
 `--sub`, `--roles`, `--client` and `--client-roles` shape the
@@ -474,5 +492,18 @@ and token renewal.
 |---|---|---|
 | `alice` | `alice` | `docroot-editor` |
 | `bob` | `bob` | `docroot-reader` |
+| `carol` | `carol` | *(none)* |
+
+For CI-style uploads, the confidential client `docroot-cli`
+(secret `docroot-cli-dev-secret`) has a service account with the
+role `docroot-publisher`:
+
+```bash
+curl -s http://localhost:8080/realms/docroot/\
+protocol/openid-connect/token \
+  -d grant_type=client_credentials \
+  -d client_id=docroot-cli \
+  -d client_secret=docroot-cli-dev-secret
+```
 
 Admin console: `http://localhost:8080/admin` (admin / admin)

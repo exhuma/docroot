@@ -7,6 +7,14 @@ map $request_uri $upload_limit_key {
 limit_req_zone $upload_limit_key
     zone=upload_limit:10m rate=5r/m;
 
+# A ref URL serves new content once the ref moves, so a browser
+# must revalidate it.  Private docs already carry the gate's
+# "private, no-cache"; public ref docs get "no-cache".
+map $docroot_cache_control $docroot_ref_cache_control {
+    ""      "no-cache";
+    default $docroot_cache_control;
+}
+
 server {
   listen 80;
   server_name _;
@@ -60,7 +68,7 @@ server {
     auth_request /internal/auth;
     auth_request_set $docroot_cache_control
         $upstream_http_x_docroot_cache_control;
-    add_header Cache-Control $docroot_cache_control;
+    add_header Cache-Control $docroot_ref_cache_control;
 
     alias /data/namespaces/$1/projects/$2/refs/$3/$4$5;
     index index.html;

@@ -1,4 +1,4 @@
-"""Tests for the AclCache class, focusing on creator-based access."""
+"""Tests for the AclCache class, focusing on owner-based access."""
 
 import shutil
 from pathlib import Path
@@ -20,61 +20,61 @@ def _write_toml(path: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
-def test_creator_has_read_access(acl: AclCache, tmp_path: Path) -> None:
-    """Ensure the namespace creator always has read access."""
+def test_owner_has_read_access(acl: AclCache, tmp_path: Path) -> None:
+    """Ensure the namespace owner always has read access."""
     ns_dir = tmp_path / "mynamespace"
     ns_dir.mkdir()
     _write_toml(
         ns_dir / "namespace.toml",
-        'creator = "user@example.com"\n\n[access]\npublic_read = false\n',
+        'owner = "user@example.com"\n\n[access]\npublic_read = false\n',
     )
     acl_data = acl.get(ns_dir)
     assert acl.can_read(acl_data, [], subject="user@example.com")
 
 
-def test_creator_has_write_access(acl: AclCache, tmp_path: Path) -> None:
-    """Ensure the namespace creator always has write access."""
+def test_owner_has_write_access(acl: AclCache, tmp_path: Path) -> None:
+    """Ensure the namespace owner always has write access."""
     ns_dir = tmp_path / "mynamespace"
     ns_dir.mkdir()
     _write_toml(
         ns_dir / "namespace.toml",
-        'creator = "user@example.com"\n\n[access]\npublic_read = false\n',
+        'owner = "user@example.com"\n\n[access]\npublic_read = false\n',
     )
     acl_data = acl.get(ns_dir)
     assert acl.can_write(acl_data, [], subject="user@example.com")
 
 
-def test_non_creator_denied_write_without_role(acl: AclCache, tmp_path: Path) -> None:
-    """Ensure a non-creator without a write role is denied."""
+def test_non_owner_denied_write_without_role(acl: AclCache, tmp_path: Path) -> None:
+    """Ensure a non-owner without a write role is denied."""
     ns_dir = tmp_path / "mynamespace"
     ns_dir.mkdir()
     _write_toml(
         ns_dir / "namespace.toml",
-        'creator = "owner@example.com"\n\n[access]\npublic_read = false\n',
+        'owner = "owner@example.com"\n\n[access]\npublic_read = false\n',
     )
     acl_data = acl.get(ns_dir)
     assert not acl.can_write(acl_data, [], subject="other@example.com")
 
 
-def test_non_creator_denied_read_on_private(acl: AclCache, tmp_path: Path) -> None:
-    """Ensure a non-creator cannot read a private namespace."""
+def test_non_owner_denied_read_on_private(acl: AclCache, tmp_path: Path) -> None:
+    """Ensure a non-owner cannot read a private namespace."""
     ns_dir = tmp_path / "mynamespace"
     ns_dir.mkdir()
     _write_toml(
         ns_dir / "namespace.toml",
-        'creator = "owner@example.com"\n\n[access]\npublic_read = false\n',
+        'owner = "owner@example.com"\n\n[access]\npublic_read = false\n',
     )
     acl_data = acl.get(ns_dir)
     assert not acl.can_read(acl_data, [], subject="other@example.com")
 
 
 def test_role_based_write_still_works(acl: AclCache, tmp_path: Path) -> None:
-    """Ensure role-based write access still works for non-creators."""
+    """Ensure role-based write access still works for non-owners."""
     ns_dir = tmp_path / "mynamespace"
     ns_dir.mkdir()
     _write_toml(
         ns_dir / "namespace.toml",
-        'creator = "owner@example.com"\n'
+        'owner = "owner@example.com"\n'
         "\n[access]\npublic_read = false\n\n"
         "[[access.roles]]\n"
         'role = "editor"\nread = true\nwrite = true\n',
@@ -89,19 +89,19 @@ def test_public_read_allows_unauthenticated(acl: AclCache, tmp_path: Path) -> No
     ns_dir.mkdir()
     _write_toml(
         ns_dir / "namespace.toml",
-        'creator = "owner@example.com"\n\n[access]\npublic_read = true\n',
+        'owner = "owner@example.com"\n\n[access]\npublic_read = true\n',
     )
     acl_data = acl.get(ns_dir)
     assert acl.can_read(acl_data, [], subject="")
 
 
-def test_creator_subject_mismatch_denied(acl: AclCache, tmp_path: Path) -> None:
+def test_owner_subject_mismatch_denied(acl: AclCache, tmp_path: Path) -> None:
     """Ensure partial subject match does not grant access."""
     ns_dir = tmp_path / "mynamespace"
     ns_dir.mkdir()
     _write_toml(
         ns_dir / "namespace.toml",
-        'creator = "owner@example.com"\n\n[access]\npublic_read = false\n',
+        'owner = "owner@example.com"\n\n[access]\npublic_read = false\n',
     )
     acl_data = acl.get(ns_dir)
     assert not acl.can_write(acl_data, [], subject="owner@example")
@@ -114,7 +114,7 @@ def test_role_matching_is_case_insensitive(acl: AclCache, tmp_path: Path) -> Non
     ns_dir.mkdir()
     _write_toml(
         ns_dir / "namespace.toml",
-        'creator = "owner@example.com"\n'
+        'owner = "owner@example.com"\n'
         "\n[access]\npublic_read = false\n\n"
         "[[access.roles]]\n"
         'role = "Docroot-Editor"\nread = true\nwrite = true\n',
@@ -128,7 +128,7 @@ def test_role_matching_is_case_insensitive(acl: AclCache, tmp_path: Path) -> Non
     ns_dir2.mkdir()
     _write_toml(
         ns_dir2 / "namespace.toml",
-        'creator = "owner@example.com"\n'
+        'owner = "owner@example.com"\n'
         "\n[access]\npublic_read = false\n\n"
         "[[access.roles]]\n"
         'role = "docroot-editor"\nread = true\nwrite = false\n',
@@ -144,7 +144,7 @@ def test_can_browse_returns_true_when_browsable(acl: AclCache, tmp_path: Path) -
     ns_dir.mkdir()
     _write_toml(
         ns_dir / "namespace.toml",
-        'creator = "owner@example.com"\n'
+        'owner = "owner@example.com"\n'
         "\n[access]\npublic_read = false\nbrowsable = true\n",
     )
     acl_data = acl.get(ns_dir)
@@ -157,7 +157,7 @@ def test_can_browse_false_when_not_browsable(acl: AclCache, tmp_path: Path) -> N
     ns_dir.mkdir()
     _write_toml(
         ns_dir / "namespace.toml",
-        'creator = "owner@example.com"\n'
+        'owner = "owner@example.com"\n'
         "\n[access]\npublic_read = false\nbrowsable = false\n",
     )
     acl_data = acl.get(ns_dir)
@@ -168,10 +168,10 @@ def test_can_browse_true_when_can_read(acl: AclCache, tmp_path: Path) -> None:
     """Ensure can_browse returns True whenever can_read is True."""
     ns_dir = tmp_path / "mynamespace"
     ns_dir.mkdir()
-    # browsable=false but creator match → can_browse must still pass.
+    # browsable=false but owner match → can_browse must still pass.
     _write_toml(
         ns_dir / "namespace.toml",
-        'creator = "owner@example.com"\n'
+        'owner = "owner@example.com"\n'
         "\n[access]\npublic_read = false\nbrowsable = false\n",
     )
     acl_data = acl.get(ns_dir)
@@ -189,13 +189,18 @@ def test_documented_example_fixture_is_valid(acl: AclCache, tmp_path: Path) -> N
     shutil.copy(FIXTURES / "namespace.toml", ns_dir / "namespace.toml")
     acl_data = acl.get(ns_dir)
 
-    # Creator always has full access.
+    # Owner always has full access.
     assert acl.can_read(acl_data, [], subject="alice@example.com")
     assert acl.can_write(acl_data, [], subject="alice@example.com")
+    assert acl.can_admin(acl_data, [], subject="alice@example.com")
 
-    # Role-based editor access.
+    # Role-based maintainer access: everything.
+    assert acl.can_admin(acl_data, ["docroot-maintainer"], subject="dan")
+
+    # Role-based editor access: content, not access rules.
     assert acl.can_read(acl_data, ["docroot-editor"], subject="bob@example.com")
     assert acl.can_write(acl_data, ["docroot-editor"], subject="bob@example.com")
+    assert not acl.can_admin(acl_data, ["docroot-editor"], subject="bob")
 
     # Role-based reader access: read yes, write no.
     assert acl.can_read(acl_data, ["docroot-reader"], subject="carol@example.com")
@@ -210,7 +215,7 @@ def test_documented_example_fixture_is_valid(acl: AclCache, tmp_path: Path) -> N
     [
         ("[access]\npublic_read = true\n", True),
         ("[access]\npublic_read = false\n", False),
-        ('creator = "user@example.com"\n', False),
+        ('owner = "user@example.com"\n', False),
         ('access = "public"\n', False),
     ],
 )

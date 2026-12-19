@@ -12,14 +12,16 @@ an autonomous coding agent.
 * Namespace management (single-level only)
 * Project management
 * Version + locale upload (ZIP with `index.html` at root)
-* Optional `latest`
+* Refs: named, movable pointers to versions, stored as symlinks
+* Builds named by the uploader and published through a ref, deleted
+  once no ref points to them
 * Per-version locale variants (`en` base locale in v1)
 * Static hosting under `/namespace/project/version/locale/`
-* `latest` symlink support
 * Filesystem-backed storage only
 * OAuth2 JWT validation (resource server behavior)
 * TOML-based namespace ACL
-* Hardlink-based per-project deduplication
+* Hardlink-based sharing of unchanged locales between successive
+  builds of a ref
 * nginx static serving + rate limiting
 * VueJS + Vuetify UI for browsing and upload
 * Multi-image deployment stack (one process per container)
@@ -84,7 +86,8 @@ Project directory:
 /data/namespaces/<namespace>/projects/<project>/
   project.toml
   versions/
-  latest -> <version> (symlink if exists)
+  refs/
+    <ref> -> ../versions/<version>   (symlink)
 ```
 
 `project.toml` fields:
@@ -109,6 +112,11 @@ Version directory:
   ...
 ```
 
+A version is either *named* (its name was given at upload, e.g.
+`1.2.0`) or a *build* published through a ref (see section 6).  A
+build's directory is `@` followed by the build key the uploader
+chose.
+
 Namespace directory:
 
 ```
@@ -120,8 +128,8 @@ Namespace directory:
 `namespace.toml` top-level fields include:
 
 ```
-creator = "<subject>"
-creator_display_name = "<display name>"
+owner = "<subject>"
+owner_display_name = "<display name>"
 display_name = "<human-readable namespace name>"
 ```
 
@@ -148,6 +156,12 @@ segment.  The display name is stored in the respective TOML file.
 A 400 error is returned when no alphanumeric characters remain after
 slugification.
 
+Slugs are unique: a namespace slug across the instance, a project
+slug within its namespace.  Creating a namespace or project whose
+slug already exists fails with 409 and leaves the existing one
+unchanged, whoever asks.  An upload to an existing project adds to
+that project.
+
 Display name constraints:
 
 ```
@@ -160,6 +174,9 @@ Version:
 ```
 [a-zA-Z0-9._-]+
 ```
+
+Version names starting with `@` are reserved for builds and MUST be
+rejected on upload.  A build key follows the version naming rules.
 
 Locale:
 
@@ -193,7 +210,9 @@ Required interface methods:
 
 * `list_projects(namespace)`
 
-* `create_version(namespace, project, version, locale, source_dir, latest, uploader_subject, upload_timestamp)`
+* `create_version(namespace, project, version, locale, source_dir, ref, uploader_subject, upload_timestamp)`
+
+* `create_build(namespace, project, build_key, ref, locale, source_dir, uploader_subject, upload_timestamp)`
 
 * `delete_version(namespace, project, version, locale)`
 
@@ -201,7 +220,11 @@ Required interface methods:
 
 * `list_locales(namespace, project, version)`
 
-* `set_latest(namespace, project, version)`
+* `set_ref(namespace, project, ref, version)`
+
+* `delete_ref(namespace, project, ref)`
+
+* `list_refs(namespace, project)`
 
 * `resolve_version(namespace, project, version_or_alias, locale)`
 
@@ -214,15 +237,15 @@ API handlers MUST NOT perform direct filesystem operations.
 Endpoint:
 
 ```
-POST /api/{namespace}/{project}/upload
+POST /api/namespaces/{namespace}/projects/{project}/upload
 ```
 
 Multipart form:
 
 * `file`: zip archive
-* `version`: string
+* `version`: string (optional; see below)
 * `locale`: 2-letter lowercase string (required)
-* `latest`: boolean (optional, default false)
+* `ref`: string (optional; required when `version` is absent)
 * `uploader_subject`: string (optional)
 * `upload_timestamp`: string (optional; RFC3339 recommended)
 * `versioning`: versioning scheme string (optional; used when creating the
@@ -230,12 +253,23 @@ Multipart form:
 * `force`: boolean (optional, default false; bypasses versioning-scheme
   mismatch check)
 
+An upload takes one of two forms:
+
+* **Named version** (`version` given): installs the archive as
+  `version`+`locale`.  If `ref` is also given, the ref is set to the
+  version afterwards.
+* **Build** (`build` and `ref` given, `version` absent): installs
+  the archive as `locale` of the build named by the `build` key and
+  moves the ref to it (see "Refs and builds" below).
+
 Validation:
 
 * Namespace exists
-* Project exists
 * Locale is valid per naming rules
-* Version+locale does not already exist
+* Exactly one of `version` and `build` is given; `build` comes with
+  a `ref`
+* `version`, if given, does not start with `@`
+* Version+locale, or build+locale, does not already exist
 * Write permission granted
 * ZIP contains top-level `index.html`
 * No path traversal entries
@@ -251,18 +285,51 @@ Upload archive requirements:
 Extraction process:
 
 1. Extract to temp dir inside same filesystem.
-2. If previous version exists for the same locale:
+2. Generate internal `metadata.toml` from POST metadata fields and server defaults.
+3. Atomic rename into the final location (the locale directory of a
+   named version or of a build).
+4. If `ref` is given, atomically update its symlink.
 
-   * Hardlink clone previous version into temp target.
-   * Rsync extracted content over it.
-3. Else:
-
-   * Copy extracted files directly.
-4. Generate internal `metadata.toml` from POST metadata fields and server defaults.
-5. Atomic rename into final locale directory for the target version.
-6. If `latest=true`, atomically update symlink.
+The installed content is exactly the archive content plus
+`metadata.toml`.  Nothing from an earlier upload is carried into it,
+so a file removed from the documentation disappears with the next
+upload.
 
 At no point may partial versions become visible.
+
+## Refs and builds
+
+A ref is a named, movable pointer to a version, comparable to a git
+branch.  Several refs may point to the same version.
+
+A build groups the locales of one state of the documentation.  The
+uploader names it with a build key, such as a commit SHA, a tag or a
+pipeline ID: only the uploader knows which uploads belong together.
+A key that is reused for new content (a branch name) cannot group
+locales, because the server cannot tell an old locale from a new
+one.  Projects without such identifiers need their own rule for
+choosing keys.
+
+An upload with a build key:
+
+1. Installs the archive as `locale` of the build.  The other locales
+   of that build stay; locales of other builds are never carried
+   over.
+2. Refuses a locale the build already has (409), like a named
+   version.
+3. Moves the ref to the build atomically.
+
+A link that must always show the same content uses a named version.
+A ref shows the latest build or release it was moved to.
+
+Cleanup: whenever a ref is moved or deleted, a build that no ref
+points to any more is deleted.  Named versions are never deleted by
+ref changes.
+
+Ref updates, build installs and cleanup for one project MUST be
+serialized (for example with a per-project file lock), so that
+cleanup cannot delete a build between installing a locale and
+pointing a ref at it.
 
 ---
 
@@ -270,10 +337,10 @@ At no point may partial versions become visible.
 
 `resolve_version(namespace, project, version_or_alias, locale)`:
 
-* If `version_or_alias == "latest"`:
+* If `version_or_alias` names a ref:
 
   * Resolve symlink target.
-  * 404 if missing.
+  * 404 if the target is missing.
 * Else:
 
   * Must match existing directory.
@@ -307,6 +374,7 @@ public_read = true|false
 role = "<role>"
 read = true|false
 write = true|false
+admin = true|false
 ```
 
 Rules:
@@ -314,6 +382,23 @@ Rules:
 * If `public_read=true`, no token required for read.
 * Write always requires valid JWT.
 * If role matches and write=true → upload allowed.
+* Write covers content: creating and deleting projects, uploads,
+  deleting versions, setting and deleting refs.
+* Admin covers access: reading and changing roles, the
+  `public_read` and `browsable` flags, and taking ownership.  It
+  implies read and write.  Write alone never grants admin.
+* The owner has read, write and admin; only the owner may
+  delete the namespace.
+
+Ownership model:
+
+* Any authenticated user may create a namespace and becomes its
+  owner.  No role is needed.
+* There is no instance-wide administrator.  Every permission is
+  granted by a namespace's own ACL.
+* The owner hands a namespace over by giving admin to a role the
+  successor holds; the successor then takes ownership.  The same
+  path recovers a namespace whose owner has left.
 * Role matching is exact string match.
 
 ACL must be:
@@ -350,6 +435,8 @@ Requirements:
 * v1 MUST include keycloak-compatible role extraction
 * Architecture MUST allow additional extractors for github, gitlab, and azure IDPs later
 * Attach authenticated principal to request context
+* A token that fails validation makes the request anonymous; it
+  never denies what an anonymous request may do
 
 No session storage.
 Stateless only.
@@ -404,8 +491,13 @@ Behavior:
 
 * Version selector dropdown
 * Locale selector in the documentation overlay, scoped to selected version
-* Latest clearly labeled
+* Refs clearly labeled on the versions they point to
+* Builds shown by their key and upload time, with their refs
 * Upload button visible only if write permission
+* Access management visible only if admin permission
+* The UI learns the caller's permissions from the API
+  (`GET /api/namespaces/{namespace}/permissions` and the namespace
+  list), never from the token alone
 * Upload requires explicit locale (2-letter standard)
 * Docs rendered in iframe pointing to locale-aware static path
 * If selected locale is missing, UI must gently inform the user and apply fallback order: requested locale -> `en` -> any available locale -> 404
@@ -456,6 +548,7 @@ Must handle:
 Must prevent:
 
 * Two uploads creating same version+locale artifact
+* Concurrent uploads to the same ref losing a locale
 
 Implementation may use:
 
@@ -495,7 +588,6 @@ Fields:
 ```
 upload_timestamp
 uploader_subject
-latest
 locale
 ```
 
@@ -513,7 +605,8 @@ System is complete when:
 * Projects can be created and deleted.
 * ZIP upload works.
 * Version+locale artifacts are immutable.
-* Latest symlink works.
+* Refs work; moving or deleting a ref deletes a build that no ref
+  points to any more.
 * Static hosting works under prefixed locale-aware route.
 * ACL enforcement works for both API and static file routes.
 * Static documentation requests are gated by nginx
@@ -526,8 +619,8 @@ System is complete when:
 * System runs as a multi-container stack with one process per
   container.
 * Restart does not lose data.
-* Multiple versions share files via hardlinks (verified by
-  inode).
+* Successive builds of a ref share unchanged locales via hardlinks
+  (verified by inode).
 
 ---
 
@@ -551,4 +644,3 @@ System is complete when:
 * Version+locale artifacts are immutable.
 * Storage backend replaceable in future.
 * Role extraction is pluggable and independent from token validation.
-

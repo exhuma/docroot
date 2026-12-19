@@ -10,6 +10,7 @@ architecture
 security
 code-style
 release
+click-through/index
 ```
 
 ## Read in order
@@ -19,6 +20,7 @@ release
 3. [Security](security.md)
 4. [Code Style](code-style.md)
 5. [Release Process](release.md)
+6. [Click-through Runbooks](click-through/index.md)
 
 ## Scope
 

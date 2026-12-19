@@ -64,7 +64,7 @@ def _setup(storage: FilesystemStorage) -> None:
 
     :param storage: Storage instance to operate on.
     """
-    storage.create_namespace(_NS, creator=_WRITER)
+    storage.create_namespace(_NS, owner=_WRITER)
     storage.create_project(_NS, _PROJ)
     import tempfile
     import zipfile as _zf
@@ -127,7 +127,7 @@ def test_list_refs_namespace_not_found(tmp_path: Path) -> None:
 def test_list_refs_project_not_found(tmp_path: Path) -> None:
     """Ensure list_refs returns 404 for an unknown project."""
     client, storage = _make_client(tmp_path)
-    storage.create_namespace(_NS, creator=_WRITER)
+    storage.create_namespace(_NS, owner=_WRITER)
     resp = client.get(f"/api/namespaces/{_NS}/projects/ghost/refs")
     assert resp.status_code == 404
 

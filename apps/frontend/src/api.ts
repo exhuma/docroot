@@ -6,9 +6,20 @@ export interface Namespace {
   public_read: boolean
   browsable: boolean
   versioning: string
-  creator: string
-  creator_display_name: string
+  owner: string
+  owner_display_name: string
+  /** What the caller may do in this namespace. */
+  permissions: Permissions
 }
+
+/** The caller's permissions in a namespace, as the API grants them. */
+export interface Permissions {
+  read: boolean
+  write: boolean
+  admin: boolean
+}
+
+export const NO_PERMISSIONS: Permissions = { read: false, write: false, admin: false }
 
 export interface NamespaceUsage {
   name: string
@@ -35,6 +46,10 @@ export interface VersionInfo {
   name: string
   locales: string[]
   refs: string[]
+  /** True for a build: its name is `@` plus the uploader's build key. */
+  build: boolean
+  /** Upload time of a build (ISO 8601), else null. */
+  uploaded_at: string | null
 }
 
 export interface RefInfo {
@@ -52,6 +67,7 @@ export interface AclRole {
   role: string
   read: boolean
   write: boolean
+  admin: boolean
 }
 
 export interface AclData {
@@ -95,6 +111,12 @@ export const api = {
     const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {}
     const res = await fetch(`${BASE}/namespaces`, { headers })
     return handleResponse(res) as Promise<Namespace[]>
+  },
+
+  async getPermissions(ns: string, token?: string | null): Promise<Permissions> {
+    const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {}
+    const res = await fetch(`${nsBase(ns)}/permissions`, { headers })
+    return handleResponse(res) as Promise<Permissions>
   },
 
   async createNamespace(
@@ -235,6 +257,7 @@ export const api = {
     role: string,
     read: boolean,
     write: boolean,
+    admin: boolean,
     token: string,
   ): Promise<void> {
     const res = await fetch(`${nsBase(ns)}/acl/roles/${encodeURIComponent(role)}`, {
@@ -243,7 +266,7 @@ export const api = {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ read, write, role }),
+      body: JSON.stringify({ read, write, admin, role }),
     })
     await handleResponse(res)
   },

@@ -17,6 +17,13 @@ const messages = {
     setLatest: 'Set as latest',
     manageRefs: 'Manage refs',
     manageRefsTitle: 'Refs for {version}',
+    buildLabel: 'build {key} ({date})',
+    versionOptionalHint: 'Leave empty to upload a build instead.',
+    buildKeyLabel: 'Build key',
+    buildKeyHint:
+      'Names the build, e.g. a commit SHA. Locales uploaded under one key' +
+      ' form one build. Needs a ref.',
+    buildDeletedWithLastRef: 'This build is deleted when its last ref is removed.',
     assignedRefs: 'Currently assigned',
     assignRef: 'Assign ref to this version',
     existingRef: 'Existing ref',
@@ -48,7 +55,7 @@ const messages = {
     isLatest: 'Is latest',
     viewDocs: 'View docs',
     publicRead: 'Public read',
-    createdBy: 'Created by: {creator}',
+    ownedBy: 'Owner: {owner}',
     takeOwnership: 'Take ownership',
     dragPanel: 'Drag to reposition panel',
     devModeNotice:
@@ -118,6 +125,7 @@ const messages = {
     aclRoleName: 'Role',
     aclCanRead: 'Can read',
     aclCanWrite: 'Can write',
+    aclCanAdmin: 'Can manage access',
     aclPublicReadHint:
       'Allow anyone to read documentation in this' + ' namespace without logging in.',
     aclBrowsableHint:
@@ -223,6 +231,13 @@ const messages = {
     setLatest: 'Définir comme dernière',
     manageRefs: 'Gérer les refs',
     manageRefsTitle: 'Refs pour {version}',
+    buildLabel: 'build {key} ({date})',
+    versionOptionalHint: 'Laisser vide pour téléverser un build.',
+    buildKeyLabel: 'Clé du build',
+    buildKeyHint:
+      'Nomme le build, p. ex. un SHA de commit. Les langues téléversées sous' +
+      ' une même clé forment un build. Nécessite une ref.',
+    buildDeletedWithLastRef: 'Ce build est supprimé lorsque sa dernière ref est retirée.',
     assignedRefs: 'Actuellement assignés',
     assignRef: 'Assigner un ref à cette version',
     existingRef: 'Ref existant',
@@ -254,7 +269,7 @@ const messages = {
     isLatest: 'Est la dernière',
     viewDocs: 'Voir la doc',
     publicRead: 'Lecture publique',
-    createdBy: 'Créé par : {creator}',
+    ownedBy: 'Propriétaire : {owner}',
     takeOwnership: 'Prendre possession',
     dragPanel: 'Faire glisser pour repositionner',
     devModeNotice:
@@ -317,6 +332,7 @@ const messages = {
     aclRoleName: 'Rôle',
     aclCanRead: 'Peut lire',
     aclCanWrite: 'Peut écrire',
+    aclCanAdmin: 'Peut gérer les accès',
     aclPublicReadHint:
       'Autoriser tout le monde à lire la documentation' +
       ' de cet espace de noms sans se connecter.',
@@ -432,6 +448,13 @@ const messages = {
     actions: 'Aktionen',
     latest: 'aktuell',
     setLatest: 'Als aktuell markieren',
+    buildLabel: 'Build {key} ({date})',
+    versionOptionalHint: 'Leer lassen, um stattdessen einen Build hochzuladen.',
+    buildKeyLabel: 'Build-Schlüssel',
+    buildKeyHint:
+      'Benennt den Build, z. B. ein Commit-SHA. Unter einem Schlüssel' +
+      ' hochgeladene Sprachen bilden einen Build. Braucht eine Ref.',
+    buildDeletedWithLastRef: 'Dieser Build wird gelöscht, wenn seine letzte Ref entfernt wird.',
     noNamespaces: 'Keine Namensräume gefunden.',
     noProjects: 'Keine Projekte gefunden.',
     noVersions: 'Keine Versionen gefunden.',
@@ -455,7 +478,7 @@ const messages = {
     isLatest: 'Ist aktuell',
     viewDocs: 'Dokumentation anzeigen',
     publicRead: 'Öffentlich lesbar',
-    createdBy: 'Erstellt von: {creator}',
+    ownedBy: 'Eigentümer: {owner}',
     takeOwnership: 'Eigentümer werden',
     dragPanel: 'Ziehen zum Verschieben',
     devModeNotice:
@@ -515,6 +538,7 @@ const messages = {
     aclRoleName: 'Rolle',
     aclCanRead: 'Kann lesen',
     aclCanWrite: 'Kann schreiben',
+    aclCanAdmin: 'Kann Zugriff verwalten',
     aclPublicReadHint:
       'Erlaubt jedem, die Dokumentation in diesem' + ' Namensraum ohne Anmeldung zu lesen.',
     aclBrowsableHint:

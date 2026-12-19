@@ -53,6 +53,12 @@ unauthenticated (`None`). No server-side state is created; the
 cookie payload is the raw JWT and is validated identically to
 the header path.
 
+A token that fails validation (expired, from another identity
+provider, malformed) makes the request anonymous rather than
+failing it: public docs stay readable, and the private ones
+answer 401 as without a token.  Where a login is required the
+401 detail names why the token was rejected.
+
 ## Role Extraction and Authorization
 
 - Use pluggable role extraction (`OAUTH_ROLE_EXTRACTOR`).
@@ -61,6 +67,8 @@ the header path.
 - Namespace ACL in `namespace.toml` controls read/write authorization.
 - `public_read=true` allows unauthenticated reads only.
 - All writes require valid JWT and ACL write permission.
+- Changing roles, public flags or ownership requires ACL admin
+  permission, which write does not include.
 
 ## Upload Security
 
@@ -135,7 +143,9 @@ the header path.
   `X-Docroot-Cache-Control: private, no-cache` to a 200 for a
   private namespace, and each docs location sends that value as
   `Cache-Control`.  Public docs get no `Cache-Control` and keep
-  the browser's default caching.  A page cached while its
+  the browser's default caching, except under a ref URL
+  (`/{ns}/{project}/ref/{ref}/…`): a ref can move to new content,
+  so nginx sends `Cache-Control: no-cache` there.  A page cached while its
   namespace was public may stay in a cache after the namespace
   becomes private.
 

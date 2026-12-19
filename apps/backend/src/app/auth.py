@@ -10,6 +10,7 @@ Provides :func:`get_optional_auth` (FastAPI dependency) and
 from __future__ import annotations
 
 import json
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -291,6 +292,41 @@ def validate_token(
     )
 
 
+_rejection: ContextVar[str] = ContextVar("token_rejection", default="")
+
+
+def unauthenticated_detail() -> str:
+    """Return the detail for a 401 on the current request.
+
+    Names why the request's token was rejected, if it sent one.
+
+    :returns: The rejection reason, or "Authentication required".
+    """
+    return _rejection.get() or "Authentication required"
+
+
+def _validate_or_anonymous(
+    token: str,
+    settings: Settings,
+) -> AuthContext | None:
+    """Validate *token*, treating a rejected token as no token.
+
+    The reason is kept for :func:`unauthenticated_detail`, so that
+    a 401 where a login is required can name it.
+
+    :param token: Raw bearer token.
+    :param settings: Application settings.
+    :returns: :class:`AuthContext`, or ``None`` if rejected.
+    """
+    try:
+        return validate_token(token, settings)
+    except HTTPException as exc:
+        if exc.status_code != 401:
+            raise
+        _rejection.set(str(exc.detail))
+        return None
+
+
 async def get_optional_auth(
     request: Request,
     settings: Settings = Depends(get_settings),
@@ -298,9 +334,13 @@ async def get_optional_auth(
     """FastAPI dependency: optionally authenticate the request.
 
     Checks the ``Authorization`` header first.  When absent, falls
-    back to the ``docroot_token`` cookie so that iframe navigation
+    back to the ``session`` cookie so that iframe navigation
     (which cannot attach custom headers) is also authenticated.
-    Raises 401 if a token is present but invalid.
+
+    A token that is malformed, expired, signed by an unknown key or
+    meant for another audience or issuer makes the request
+    anonymous: public content stays readable, and anything else
+    answers as it would without a token.
 
     :param request: Incoming HTTP request.
     :param settings: Application settings (injected).
@@ -314,11 +354,9 @@ async def get_optional_auth(
                 "Malformed Authorization header from %s",
                 request.client.host if request.client else "unknown",
             )
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid Authorization header format",
-            )
-        return validate_token(parts[1], settings)
+            _rejection.set("Invalid Authorization header format")
+            return None
+        return _validate_or_anonymous(parts[1], settings)
 
     session_token = request.cookies.get("session")
     if session_token:
@@ -326,7 +364,7 @@ async def get_optional_auth(
             "Using session cookie for auth_request from %s",
             request.client.host if request.client else "unknown",
         )
-        return validate_token(session_token, settings)
+        return _validate_or_anonymous(session_token, settings)
 
     return None
 
@@ -336,7 +374,8 @@ async def get_auth(
 ) -> AuthContext:
     """FastAPI dependency: require authentication.
 
-    Raises 401 if no valid ``Authorization`` header is present.
+    Raises 401 if no valid token is present.  When a token was
+    sent but rejected, the detail names the reason.
 
     :param auth: Optional auth context from
         :func:`get_optional_auth`.
@@ -347,6 +386,6 @@ async def get_auth(
         _log.warning("Request rejected: authentication required")
         raise HTTPException(
             status_code=401,
-            detail="Authentication required",
+            detail=unauthenticated_detail(),
         )
     return auth

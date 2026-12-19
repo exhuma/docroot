@@ -3,10 +3,10 @@
 # This file is managed via the web UI or the ACL API.
 # See the operator manual for details.
 
-creator = "alice@example.com"
-# Human-readable label for the creator. Informational only; updated
-# automatically when the creator logs in. May lag behind the IDP.
-creator_display_name = "Alice Example"
+owner = "alice@example.com"
+# Human-readable label for the owner. Informational only; updated
+# automatically when the owner logs in. May lag behind the IDP.
+owner_display_name = "Alice Example"
 # Human-readable display name for this namespace shown in the UI.
 display_name = "My Project Docs"
 versioning = "semver"
@@ -19,12 +19,22 @@ public_read = false
 # users, without granting access to the documentation content.
 browsable = true
 
+# admin: manage roles, public flags and ownership; implies read and
+# write.  write alone covers projects, uploads, versions and refs.
+[[access.roles]]
+role = "docroot-maintainer"
+read = true
+write = true
+admin = true
+
 [[access.roles]]
 role = "docroot-editor"
 read = true
 write = true
+admin = false
 
 [[access.roles]]
 role = "docroot-reader"
 read = true
 write = false
+admin = false

@@ -67,6 +67,46 @@ class AclCache:
         access = acl.get("access")
         return isinstance(access, dict) and bool(access.get("public_read", False))
 
+    def _role_grants(
+        self,
+        acl: dict[str, object],
+        roles: list[str],
+        flags: tuple[str, ...],
+    ) -> bool:
+        """Return True if one of *roles* has one of *flags* set.
+
+        :param acl: Parsed ACL data from :meth:`get`.
+        :param roles: Roles of the authenticated principal.
+        :param flags: Permission keys of a role entry, any of which
+            grants the permission.
+        :returns: True if a matching role entry grants it.
+        """
+        access = acl.get("access")
+        if not isinstance(access, dict):
+            return False
+        lower_roles = {r.lower() for r in roles}
+        for entry in access.get("roles", []):
+            if not isinstance(entry, dict):
+                continue
+            entry_role = entry.get("role")
+            if (
+                isinstance(entry_role, str)
+                and entry_role.lower() in lower_roles
+                and any(entry.get(flag, False) for flag in flags)
+            ):
+                return True
+        return False
+
+    def _is_owner(self, acl: dict[str, object], subject: str) -> bool:
+        """Return True if *subject* created the namespace.
+
+        :param acl: Parsed ACL data from :meth:`get`.
+        :param subject: JWT subject of the authenticated principal.
+        :returns: True for the recorded owner.
+        """
+        owner = acl.get("owner")
+        return bool(subject and owner and subject == str(owner))
+
     def can_read(
         self,
         acl: dict[str, object],
@@ -76,34 +116,21 @@ class AclCache:
         """Return True if the given roles or subject grant read access.
 
         Public namespaces (``public_read = true``) are always
-        readable. The namespace creator identified by *subject*
-        is always granted read access.
+        readable.  The owner, and roles with ``read`` or
+        ``admin``, may read.
 
         :param acl: Parsed ACL data from :meth:`get`.
         :param roles: Roles of the authenticated principal.
         :param subject: JWT subject of the authenticated principal.
         :returns: True if read is permitted.
         """
-        access = acl.get("access")
-        if not isinstance(access, dict):
+        if not isinstance(acl.get("access"), dict):
             return False
-        if self.is_public_read(acl):
-            return True
-        creator = acl.get("creator")
-        if subject and creator and subject == str(creator):
-            return True
-        lower_roles = [r.lower() for r in roles]
-        for entry in access.get("roles", []):
-            if not isinstance(entry, dict):
-                continue
-            entry_role = entry.get("role")
-            if (
-                isinstance(entry_role, str)
-                and entry_role.lower() in lower_roles
-                and entry.get("read", False)
-            ):
-                return True
-        return False
+        return (
+            self.is_public_read(acl)
+            or self._is_owner(acl, subject)
+            or self._role_grants(acl, roles, ("read", "admin"))
+        )
 
     def can_write(
         self,
@@ -113,32 +140,37 @@ class AclCache:
     ) -> bool:
         """Return True if the given roles or subject grant write access.
 
-        The namespace creator identified by *subject* is always
-        granted write access.
+        Write covers the content: projects, uploads, versions and
+        refs.  The owner, and roles with ``write`` or ``admin``,
+        may write.
 
         :param acl: Parsed ACL data from :meth:`get`.
         :param roles: Roles of the authenticated principal.
         :param subject: JWT subject of the authenticated principal.
         :returns: True if write is permitted.
         """
-        access = acl.get("access")
-        if not isinstance(access, dict):
-            return False
-        creator = acl.get("creator")
-        if subject and creator and subject == str(creator):
-            return True
-        lower_roles = [r.lower() for r in roles]
-        for entry in access.get("roles", []):
-            if not isinstance(entry, dict):
-                continue
-            entry_role = entry.get("role")
-            if (
-                isinstance(entry_role, str)
-                and entry_role.lower() in lower_roles
-                and entry.get("write", False)
-            ):
-                return True
-        return False
+        return self._is_owner(acl, subject) or self._role_grants(
+            acl, roles, ("write", "admin")
+        )
+
+    def can_admin(
+        self,
+        acl: dict[str, object],
+        roles: list[str],
+        subject: str = "",
+    ) -> bool:
+        """Return True if the given roles or subject may administer.
+
+        Administration covers who may access the namespace: its
+        roles, its public flags and its ownership.  The owner, and
+        roles with ``admin``, may administer.
+
+        :param acl: Parsed ACL data from :meth:`get`.
+        :param roles: Roles of the authenticated principal.
+        :param subject: JWT subject of the authenticated principal.
+        :returns: True if administration is permitted.
+        """
+        return self._is_owner(acl, subject) or self._role_grants(acl, roles, ("admin",))
 
     def can_browse(
         self,
@@ -169,12 +201,12 @@ class AclCache:
             return False
         return bool(access.get("browsable", False))
 
-    def get_creator(self, namespace_dir: Path) -> str | None:
-        """Return the creator subject stored in the namespace TOML.
+    def get_owner(self, namespace_dir: Path) -> str | None:
+        """Return the owner subject stored in the namespace TOML.
 
         :param namespace_dir: Path to the namespace directory.
-        :returns: Creator subject string, or None if not recorded.
+        :returns: Owner subject string, or None if not recorded.
         """
         data = self.get(namespace_dir)
-        creator = data.get("creator")
-        return str(creator) if creator else None
+        owner = data.get("owner")
+        return str(owner) if owner else None
