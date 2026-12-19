@@ -20,6 +20,7 @@ Upload versioned documentation archives (ZIP files containing
    about
    user/index
    operator/index
+   operator/upgrade
    developer/index
 
 ----

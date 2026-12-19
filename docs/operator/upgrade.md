@@ -1,0 +1,35 @@
+# Upgrade Guide
+
+Steps to take when moving an existing installation to a newer
+release.  Fresh installations can skip this page.
+
+## From 1.2.x
+
+### Reserved version names
+
+Version names starting with `@` are now reserved for builds, and
+uploads using such a name are refused.  Before upgrading, check
+that no existing version uses one:
+
+```bash
+ls -d /data/namespaces/*/projects/*/versions/@* 2>/dev/null
+```
+
+The command prints nothing when there is nothing to do.  Rename
+any version it lists (re-upload under a new name, then delete the
+old one) before upgrading.
+
+### Issuer validation (recommended)
+
+The API can now check the `iss` claim of tokens.  Set
+`DOCROOT_API_OAUTH_ISSUER` to your IDP's issuer to enable it; see
+the "Issuer validation" section of the operator manual.  Left
+empty, tokens are accepted from any issuer, as before.
+
+### Compose files from this repository
+
+`deploy/compose/docker-compose.yml` no longer mounts the
+development key set at `/jwks.json`.  If your deployment used
+that mount, point `DOCROOT_API_OAUTH_JWKS_URL` at your IDP
+instead; the development key must never be trusted in
+production.
