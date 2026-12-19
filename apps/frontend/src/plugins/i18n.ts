@@ -55,7 +55,7 @@ const messages = {
     isLatest: 'Is latest',
     viewDocs: 'View docs',
     publicRead: 'Public read',
-    createdBy: 'Created by: {creator}',
+    ownedBy: 'Owner: {owner}',
     takeOwnership: 'Take ownership',
     dragPanel: 'Drag to reposition panel',
     devModeNotice:
@@ -269,7 +269,7 @@ const messages = {
     isLatest: 'Est la dernière',
     viewDocs: 'Voir la doc',
     publicRead: 'Lecture publique',
-    createdBy: 'Créé par : {creator}',
+    ownedBy: 'Propriétaire : {owner}',
     takeOwnership: 'Prendre possession',
     dragPanel: 'Faire glisser pour repositionner',
     devModeNotice:
@@ -478,7 +478,7 @@ const messages = {
     isLatest: 'Ist aktuell',
     viewDocs: 'Dokumentation anzeigen',
     publicRead: 'Öffentlich lesbar',
-    createdBy: 'Erstellt von: {creator}',
+    ownedBy: 'Eigentümer: {owner}',
     takeOwnership: 'Eigentümer werden',
     dragPanel: 'Ziehen zum Verschieben',
     devModeNotice:

@@ -105,4 +105,22 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 
 **Expect:** `403`.
 :::
+:::{step} Ownership can be handed over
+As alice open **Manage Access** on `Team Secret`.  It lists only
+alice's roles, so give bob's role admin with the API:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -X PUT \
+  -H "Authorization: Bearer $ALICE" \
+  -H 'Content-Type: application/json' \
+  -d '{"role":"docroot-reader","read":true,"admin":true}' \
+  $B/api/namespaces/team-secret/acl/roles/docroot-reader
+```
+
+Then log in as bob and click **Take ownership** on `Team Secret`.
+
+**Expect:** `204`; the list shows "Owner: Bob Example".  Logged
+in as alice again, whose roles get nothing on `Team Secret`, the
+manage-access icon is gone and its docs answer 403.
+:::
 ::::

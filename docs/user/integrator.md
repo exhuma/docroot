@@ -174,7 +174,7 @@ when the backend is running.
 |---|---|---|
 | `GET` | `/api/namespaces` | List visible namespaces |
 | `POST` | `/api/namespaces` | Create a namespace |
-| `DELETE` | `/api/namespaces/{ns}` | Delete (creator only) |
+| `DELETE` | `/api/namespaces/{ns}` | Delete (owner only) |
 | `GET` | `/api/namespaces/{ns}/permissions` | Caller's permissions |
 | `GET` | `/api/namespaces/{ns}/acl` | Read ACL (admin) |
 | `PUT` | `/api/namespaces/{ns}/acl/roles/{role}` | Add/update role (admin) |

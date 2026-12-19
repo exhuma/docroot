@@ -28,13 +28,13 @@ PROJ = "proj"
 def storage(tmp_path: Path) -> FilesystemStorage:
     """Provide storage with a namespace the test client may write to."""
     storage = FilesystemStorage(data_root=str(tmp_path))
-    storage.create_namespace(NS, creator="writer", public_read=True)
+    storage.create_namespace(NS, owner="writer", public_read=True)
     return storage
 
 
 @pytest.fixture
 def client(tmp_path: Path, storage: FilesystemStorage) -> TestClient:
-    """Provide a test client authenticated as the namespace creator."""
+    """Provide a test client authenticated as the namespace owner."""
     app = create_app(settings=Settings(data_root=str(tmp_path)))
     acl = AclCache()
     app.dependency_overrides[get_storage] = lambda: storage

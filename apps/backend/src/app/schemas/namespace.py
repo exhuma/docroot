@@ -148,9 +148,9 @@ class NamespaceOut(BaseModel):
         readable.
     :param browsable: Whether the namespace is publicly listable.
     :param versioning: Configured versioning scheme.
-    :param creator: Subject of the namespace creator.
-    :param creator_display_name: Human-readable name for the
-        creator.  Stored as a weak-reference at creation or
+    :param owner: Subject of the namespace owner.
+    :param owner_display_name: Human-readable name for the
+        owner.  Stored as a weak-reference at creation or
         ownership transfer time; may be out of sync with the IDP.
     :param permissions: What the caller may do here.
     """
@@ -160,6 +160,6 @@ class NamespaceOut(BaseModel):
     public_read: bool = False
     browsable: bool = True
     versioning: str = ""
-    creator: str = ""
-    creator_display_name: str = ""
+    owner: str = ""
+    owner_display_name: str = ""
     permissions: PermissionsOut = Field(default_factory=PermissionsOut)

@@ -19,7 +19,7 @@ Usage::
         [--base-url http://localhost] [--prefix probe]
 
 ``TOKEN`` is any JWT the API accepts.  Its subject becomes the
-creator of the probe namespaces and may therefore read the private
+owner of the probe namespaces and may therefore read the private
 one.  With the development JWKS, ``scripts/gen_dev_token.py`` mints
 one.  Run the probe against a disposable stack only.
 

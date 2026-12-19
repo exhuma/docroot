@@ -336,8 +336,8 @@ through the ACL API described below.
 
 | Field | Description |
 |---|---|
-| `creator` | `sub` claim of the creator. Only this user may delete the namespace. |
-| `creator_display_name` | Informational display name for the creator. Set automatically on login; may lag behind the IDP. |
+| `owner` | `sub` claim of the owner. Only this user may delete the namespace. |
+| `owner_display_name` | Informational display name for the owner. Set automatically on login; may lag behind the IDP. |
 | `display_name` | Human-readable label for the namespace shown in the UI. |
 | `versioning` | Sort scheme: `semver`, `calver`, `pep440`, or a custom regex. |
 | `public_read` | Allow unauthenticated read access to docs. |
@@ -350,7 +350,7 @@ Permissions:
 - **write**: create and delete projects, upload, delete
   versions, set and delete refs.  Give a CI publisher write.
 - **admin**: change roles, `public_read`, `browsable` and the
-  owner.  Implies read and write.  The creator always has admin.
+  owner.  Implies read and write.  The owner always has admin.
 
 Docs of a namespace without `public_read` are sent with
 `Cache-Control: private, no-cache`: browsers check with Docroot
@@ -398,11 +398,18 @@ a graphical alternative for administrators: it shows a table of
 the current user's JWT roles with toggles for read, write and
 admin.
 
-### Ownership transfer
+### Ownership
 
-The `creator` field controls who may delete the namespace.
-If the original creator is no longer available, any user with
-admin permission can claim ownership:
+Any logged-in user may create a namespace and becomes its owner,
+with read, write and admin on it.  Docroot has no instance-wide
+administrator: every permission comes from a namespace's own ACL,
+so teams manage their namespaces without an operator.
+
+The `owner` field controls who may delete the namespace.  To hand
+a namespace over, the owner gives **admin** to a role the
+successor holds; the successor then takes ownership.  If the owner
+has left, any user with admin permission can claim ownership the
+same way:
 
 ```bash
 curl -X PATCH \
@@ -410,7 +417,7 @@ curl -X PATCH \
   https://docroot.example.com/api/namespaces/myns/owner
 ```
 
-After this call the caller becomes the new creator.
+After this call the caller becomes the new owner.
 
 ---
 

@@ -226,32 +226,32 @@ def test_delete_version_ref_preserved(storage: FilesystemStorage, tmp_path: Path
         storage.resolve_version("ns", "proj", "latest", "en")
 
 
-def test_create_namespace_no_creator_role(
+def test_create_namespace_no_owner_role(
     storage: FilesystemStorage,
 ):
-    """Ensure create_namespace does not add creator as a role entry."""
+    """Ensure create_namespace does not add owner as a role entry."""
     import tomllib
 
-    storage.create_namespace("ns-owner", creator="owner@example.com")
+    storage.create_namespace("ns-owner", owner="owner@example.com")
     ns_dir = storage.namespace_dir("ns-owner")
     with open(ns_dir / "namespace.toml", "rb") as fh:
         data = tomllib.load(fh)
     roles = data.get("access", {}).get("roles", [])
     role_names = [r.get("role") for r in roles]
     assert "owner@example.com" not in role_names
-    assert data.get("creator") == "owner@example.com"
+    assert data.get("owner") == "owner@example.com"
 
 
 def test_transfer_ownership(storage: FilesystemStorage):
-    """Ensure transfer_ownership updates the creator field."""
+    """Ensure transfer_ownership updates the owner field."""
     import tomllib
 
-    storage.create_namespace("ns-transfer", creator="original@example.com")
+    storage.create_namespace("ns-transfer", owner="original@example.com")
     storage.transfer_ownership("ns-transfer", "new@example.com")
     ns_dir = storage.namespace_dir("ns-transfer")
     with open(ns_dir / "namespace.toml", "rb") as fh:
         data = tomllib.load(fh)
-    assert data.get("creator") == "new@example.com"
+    assert data.get("owner") == "new@example.com"
 
 
 def test_transfer_ownership_preserves_roles(
@@ -262,14 +262,14 @@ def test_transfer_ownership_preserves_roles(
 
     storage.create_namespace(
         "ns-preserve",
-        creator="original@example.com",
+        owner="original@example.com",
         roles=[{"role": "editors", "read": True, "write": True}],
     )
     storage.transfer_ownership("ns-preserve", "new@example.com")
     ns_dir = storage.namespace_dir("ns-preserve")
     with open(ns_dir / "namespace.toml", "rb") as fh:
         data = tomllib.load(fh)
-    assert data.get("creator") == "new@example.com"
+    assert data.get("owner") == "new@example.com"
     roles = data.get("access", {}).get("roles", [])
     assert any(r.get("role") == "editors" for r in roles)
 
@@ -284,47 +284,47 @@ def test_transfer_ownership_not_found(
         storage.transfer_ownership("no-such-ns", "x@example.com")
 
 
-def test_create_namespace_stores_creator_display_name(
+def test_create_namespace_stores_owner_display_name(
     storage: FilesystemStorage,
 ) -> None:
-    """Ensure create_namespace persists creator_display_name."""
+    """Ensure create_namespace persists owner_display_name."""
     import tomllib
 
     storage.create_namespace(
         "ns-dn",
-        creator="uuid-1234",
-        creator_display_name="Alice Example",
+        owner="uuid-1234",
+        owner_display_name="Alice Example",
     )
     ns_dir = storage.namespace_dir("ns-dn")
     with open(ns_dir / "namespace.toml", "rb") as fh:
         data = tomllib.load(fh)
-    assert data.get("creator") == "uuid-1234"
-    assert data.get("creator_display_name") == "Alice Example"
+    assert data.get("owner") == "uuid-1234"
+    assert data.get("owner_display_name") == "Alice Example"
 
 
 def test_create_namespace_no_display_name_omitted(
     storage: FilesystemStorage,
 ) -> None:
-    """Ensure creator_display_name is absent when not supplied."""
+    """Ensure owner_display_name is absent when not supplied."""
     import tomllib
 
-    storage.create_namespace("ns-no-dn", creator="uuid-5678")
+    storage.create_namespace("ns-no-dn", owner="uuid-5678")
     ns_dir = storage.namespace_dir("ns-no-dn")
     with open(ns_dir / "namespace.toml", "rb") as fh:
         data = tomllib.load(fh)
-    assert "creator_display_name" not in data
+    assert "owner_display_name" not in data
 
 
 def test_transfer_ownership_stores_display_name(
     storage: FilesystemStorage,
 ) -> None:
-    """Ensure transfer_ownership updates creator_display_name."""
+    """Ensure transfer_ownership updates owner_display_name."""
     import tomllib
 
     storage.create_namespace(
         "ns-xfer-dn",
-        creator="old-uuid",
-        creator_display_name="Old Owner",
+        owner="old-uuid",
+        owner_display_name="Old Owner",
     )
     storage.transfer_ownership(
         "ns-xfer-dn",
@@ -334,39 +334,39 @@ def test_transfer_ownership_stores_display_name(
     ns_dir = storage.namespace_dir("ns-xfer-dn")
     with open(ns_dir / "namespace.toml", "rb") as fh:
         data = tomllib.load(fh)
-    assert data.get("creator") == "new-uuid"
-    assert data.get("creator_display_name") == "New Owner"
+    assert data.get("owner") == "new-uuid"
+    assert data.get("owner_display_name") == "New Owner"
 
 
-def test_update_acl_preserves_creator_display_name(
+def test_update_acl_preserves_owner_display_name(
     storage: FilesystemStorage,
 ) -> None:
-    """Ensure update_namespace_acl preserves creator_display_name."""
+    """Ensure update_namespace_acl preserves owner_display_name."""
     import tomllib
 
     storage.create_namespace(
         "ns-acl-dn",
-        creator="uuid-acl",
-        creator_display_name="ACL Owner",
+        owner="uuid-acl",
+        owner_display_name="ACL Owner",
     )
     storage.update_namespace_acl("ns-acl-dn", "editors", True, True)
     ns_dir = storage.namespace_dir("ns-acl-dn")
     with open(ns_dir / "namespace.toml", "rb") as fh:
         data = tomllib.load(fh)
-    assert data.get("creator_display_name") == "ACL Owner"
+    assert data.get("owner_display_name") == "ACL Owner"
 
 
-def test_get_namespace_meta_returns_creator_display_name(
+def test_get_namespace_meta_returns_owner_display_name(
     storage: FilesystemStorage,
 ) -> None:
-    """Ensure get_namespace_meta returns creator_display_name."""
+    """Ensure get_namespace_meta returns owner_display_name."""
     storage.create_namespace(
         "ns-meta-dn",
-        creator="uuid-meta",
-        creator_display_name="Meta Owner",
+        owner="uuid-meta",
+        owner_display_name="Meta Owner",
     )
     meta = storage.get_namespace_meta("ns-meta-dn")
-    assert meta.get("creator_display_name") == "Meta Owner"
+    assert meta.get("owner_display_name") == "Meta Owner"
 
 
 def test_create_namespace_stores_display_name(
@@ -377,7 +377,7 @@ def test_create_namespace_stores_display_name(
 
     storage.create_namespace(
         "my-ns",
-        creator="user@example.com",
+        owner="user@example.com",
         display_name="My Namespace",
     )
     ns_dir = storage.namespace_dir("my-ns")
@@ -392,7 +392,7 @@ def test_create_namespace_ns_display_name_omitted(
     """Ensure display_name is absent from toml when not supplied."""
     import tomllib
 
-    storage.create_namespace("ns-no-disp", creator="user@example.com")
+    storage.create_namespace("ns-no-disp", owner="user@example.com")
     ns_dir = storage.namespace_dir("ns-no-disp")
     with open(ns_dir / "namespace.toml", "rb") as fh:
         data = tomllib.load(fh)
@@ -405,7 +405,7 @@ def test_get_namespace_meta_returns_display_name(
     """Ensure get_namespace_meta returns the display_name field."""
     storage.create_namespace(
         "ns-disp",
-        creator="user@example.com",
+        owner="user@example.com",
         display_name="Display Name",
     )
     meta = storage.get_namespace_meta("ns-disp")
@@ -420,7 +420,7 @@ def test_update_namespace_acl_preserves_display_name(
 
     storage.create_namespace(
         "ns-acl-disp",
-        creator="user@example.com",
+        owner="user@example.com",
         display_name="ACL Namespace",
     )
     storage.update_namespace_acl("ns-acl-disp", "editors", True, True)
@@ -438,7 +438,7 @@ def test_transfer_ownership_preserves_namespace_display_name(
 
     storage.create_namespace(
         "ns-xfer-disp",
-        creator="old-user",
+        owner="old-user",
         display_name="Xfer Namespace",
     )
     storage.transfer_ownership("ns-xfer-disp", "new-user")

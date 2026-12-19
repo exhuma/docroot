@@ -6,8 +6,8 @@ export interface Namespace {
   public_read: boolean
   browsable: boolean
   versioning: string
-  creator: string
-  creator_display_name: string
+  owner: string
+  owner_display_name: string
   /** What the caller may do in this namespace. */
   permissions: Permissions
 }

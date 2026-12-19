@@ -34,7 +34,7 @@ def _client(
     """
     storage = FilesystemStorage(data_root=str(tmp_path))
     if not storage.namespace_exists("team"):
-        storage.create_namespace("team", creator="owner", roles=ROLES)
+        storage.create_namespace("team", owner="owner", roles=ROLES)
     app = create_app(settings=Settings(data_root=str(tmp_path)))
     app.dependency_overrides[get_storage] = lambda: storage
     app.dependency_overrides[get_acl] = AclCache
@@ -93,7 +93,7 @@ def test_admin_role_manages_access_and_content(tmp_path: Path) -> None:
         (AuthContext("k", ["keeper"]), {"read": True, "write": True, "admin": True}),
         (AuthContext("owner"), {"read": True, "write": True, "admin": True}),
     ],
-    ids=["anonymous", "reader", "publisher", "admin-role", "creator"],
+    ids=["anonymous", "reader", "publisher", "admin-role", "owner"],
 )
 def test_permissions_tell_the_caller_what_it_may_do(
     tmp_path: Path, auth: AuthContext | None, expected: dict[str, bool]

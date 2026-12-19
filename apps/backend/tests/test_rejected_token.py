@@ -27,8 +27,8 @@ def client(tmp_path: Path, dev_jwks_url: str) -> TestClient:
         oauth_issuer="https://idp/realm",
     )
     storage = FilesystemStorage(data_root=str(tmp_path))
-    storage.create_namespace("pub", creator="alice", public_read=True)
-    storage.create_namespace("priv", creator="alice")
+    storage.create_namespace("pub", owner="alice", public_read=True)
+    storage.create_namespace("priv", owner="alice")
     for ns in ("pub", "priv"):
         storage.create_project(ns, "demo")
     app = create_app(settings=settings)

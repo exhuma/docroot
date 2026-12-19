@@ -147,33 +147,33 @@ def _write_upload_metadata(
 
 def _write_namespace_toml(
     path: Path,
-    creator: str,
+    owner: str,
     public_read: bool,
     roles: list[dict[str, object]],
     versioning: str = "",
     browsable: bool = True,
-    creator_display_name: str = "",
+    owner_display_name: str = "",
     display_name: str = "",
 ) -> None:
     """Write the namespace.toml access-control file.
 
     :param path: Destination path.
-    :param creator: Subject of the user who created the namespace.
+    :param owner: Subject of the user who created the namespace.
     :param public_read: Whether the namespace is publicly readable.
     :param roles: List of role dicts with 'role', 'read', 'write'
         and 'admin'.
     :param versioning: Optional versioning scheme name or regex.
     :param browsable: Whether unauthenticated callers may list
         this namespace and its contents without gaining doc access.
-    :param creator_display_name: Human-readable name for the
-        creator, stored as a weak-reference.  May be out of sync
+    :param owner_display_name: Human-readable name for the
+        owner, stored as a weak-reference.  May be out of sync
         with the IDP; IDP values always take precedence.
     :param display_name: Human-readable namespace display name.
     """
     doc = tomlkit.document()
-    doc.add("creator", creator)
-    if creator_display_name:
-        doc.add("creator_display_name", creator_display_name)
+    doc.add("owner", owner)
+    if owner_display_name:
+        doc.add("owner_display_name", owner_display_name)
     if display_name:
         doc.add("display_name", display_name)
     if versioning:
@@ -373,33 +373,33 @@ class FilesystemStorage:
     def create_namespace(
         self,
         name: str,
-        creator: str = "",
+        owner: str = "",
         public_read: bool = False,
         roles: list[dict[str, object]] | None = None,
         versioning: str = "",
         browsable: bool = True,
-        creator_display_name: str = "",
+        owner_display_name: str = "",
         display_name: str = "",
     ) -> None:
         """Create a namespace directory with a default ACL file.
 
         Names are unique: creating the directory is the claim, so of
         two concurrent requests for one name exactly one succeeds.
-        The creator is stored in namespace.toml and automatically
+        The owner is stored in namespace.toml and automatically
         granted read, write and admin (in addition to any supplied
         roles).
-        The ``creator_display_name`` is stored as a weak-reference
+        The ``owner_display_name`` is stored as a weak-reference
         for display purposes; the IDP always has precedence.
 
         :param name: Namespace slug (filesystem directory name).
-        :param creator: Subject of the creating user.
+        :param owner: Subject of the creating user, who becomes owner.
         :param public_read: Whether to allow public read access.
         :param roles: Additional ACL role entries.
         :param versioning: Versioning scheme name or regex string.
         :param browsable: Whether unauthenticated callers may list
             this namespace without gaining doc access.
-        :param creator_display_name: Human-readable name for the
-            creator stored as a weak-reference.
+        :param owner_display_name: Human-readable name for the
+            owner stored as a weak-reference.
         :param display_name: Human-readable namespace display name.
         :raises NamespaceExists: If the namespace already exists.
         """
@@ -413,12 +413,12 @@ class FilesystemStorage:
         (ns_dir / "projects").mkdir()
         _write_namespace_toml(
             ns_dir / "namespace.toml",
-            creator=creator,
+            owner=owner,
             public_read=public_read,
             roles=list(roles or []),
             versioning=versioning,
             browsable=browsable,
-            creator_display_name=creator_display_name,
+            owner_display_name=owner_display_name,
             display_name=display_name,
         )
         _log.info("Namespace created: %s", name)
@@ -1109,8 +1109,8 @@ class FilesystemStorage:
         if not ns_dir.exists():
             raise NamespaceNotFound(namespace)
         meta = self.get_namespace_meta(namespace)
-        creator = str(meta.get("creator", ""))
-        creator_display_name = str(meta.get("creator_display_name", ""))
+        owner = str(meta.get("owner", ""))
+        owner_display_name = str(meta.get("owner_display_name", ""))
         display_name = str(meta.get("display_name", ""))
         versioning = str(meta.get("versioning", ""))
         access = meta.get("access", {})
@@ -1128,12 +1128,12 @@ class FilesystemStorage:
         roles.append({"role": role, "read": read, "write": write, "admin": admin})
         _write_namespace_toml(
             ns_dir / "namespace.toml",
-            creator=creator,
+            owner=owner,
             public_read=public_read,
             roles=roles,
             versioning=versioning,
             browsable=browsable,
-            creator_display_name=creator_display_name,
+            owner_display_name=owner_display_name,
             display_name=display_name,
         )
 
@@ -1148,8 +1148,8 @@ class FilesystemStorage:
         if not ns_dir.exists():
             raise NamespaceNotFound(namespace)
         meta = self.get_namespace_meta(namespace)
-        creator = str(meta.get("creator", ""))
-        creator_display_name = str(meta.get("creator_display_name", ""))
+        owner = str(meta.get("owner", ""))
+        owner_display_name = str(meta.get("owner_display_name", ""))
         display_name = str(meta.get("display_name", ""))
         versioning = str(meta.get("versioning", ""))
         access = meta.get("access", {})
@@ -1164,12 +1164,12 @@ class FilesystemStorage:
         ]
         _write_namespace_toml(
             ns_dir / "namespace.toml",
-            creator=creator,
+            owner=owner,
             public_read=public_read,
             roles=roles,
             versioning=versioning,
             browsable=browsable,
-            creator_display_name=creator_display_name,
+            owner_display_name=owner_display_name,
             display_name=display_name,
         )
 
@@ -1193,8 +1193,8 @@ class FilesystemStorage:
         if not ns_dir.exists():
             raise NamespaceNotFound(namespace)
         meta = self.get_namespace_meta(namespace)
-        creator = str(meta.get("creator", ""))
-        creator_display_name = str(meta.get("creator_display_name", ""))
+        owner = str(meta.get("owner", ""))
+        owner_display_name = str(meta.get("owner_display_name", ""))
         display_name = str(meta.get("display_name", ""))
         versioning = str(meta.get("versioning", ""))
         access = meta.get("access", {})
@@ -1205,12 +1205,12 @@ class FilesystemStorage:
         ]
         _write_namespace_toml(
             ns_dir / "namespace.toml",
-            creator=creator,
+            owner=owner,
             public_read=public_read,
             roles=roles,
             versioning=versioning,
             browsable=browsable,
-            creator_display_name=creator_display_name,
+            owner_display_name=owner_display_name,
             display_name=display_name,
         )
 
@@ -1223,7 +1223,7 @@ class FilesystemStorage:
         """Transfer namespace ownership to a new owner.
 
         Rewrites namespace.toml preserving all other fields while
-        updating the ``creator`` and ``creator_display_name``
+        updating the ``owner`` and ``owner_display_name``
         fields.
 
         :param namespace: Namespace name.
@@ -1248,12 +1248,12 @@ class FilesystemStorage:
         ]
         _write_namespace_toml(
             ns_dir / "namespace.toml",
-            creator=new_owner,
+            owner=new_owner,
             public_read=public_read,
             roles=roles,
             versioning=versioning,
             browsable=browsable,
-            creator_display_name=new_owner_display_name,
+            owner_display_name=new_owner_display_name,
             display_name=display_name,
         )
         _log.info(

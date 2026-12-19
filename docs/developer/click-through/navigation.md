@@ -30,6 +30,13 @@ open **Manage Access** on `Café Docs`.
 namespace and its access rules are unchanged.
 :::
 
+:::{step} Anyone can own a namespace
+Log in as carol, who holds no role, and create `Carol Notes`.
+
+**Expect:** created; the list shows "Owner: Carol Example" and the
+manage-access icon, and carol can create a project in it.
+:::
+
 :::{step} Project names are unique too
 In `Café Docs` create the project `Guide`, then create `GUIDE`.
 

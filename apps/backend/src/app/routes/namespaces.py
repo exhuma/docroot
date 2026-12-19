@@ -1,7 +1,7 @@
 """Namespace management routes.
 
 Provides CRUD operations for namespaces, ACL management, and
-namespace listing. Only the namespace creator may delete a namespace.
+namespace listing. Only the namespace owner may delete a namespace.
 """
 
 from typing import Annotated
@@ -91,8 +91,8 @@ async def list_namespaces(
                 else True
             )
             versioning = str(meta.get("versioning", ""))
-            creator = str(meta.get("creator", ""))
-            creator_display_name = str(meta.get("creator_display_name", ""))
+            owner = str(meta.get("owner", ""))
+            owner_display_name = str(meta.get("owner_display_name", ""))
             display_name = str(meta.get("display_name", ""))
             result.append(
                 NamespaceOut(
@@ -101,8 +101,8 @@ async def list_namespaces(
                     public_read=public_read,
                     browsable=browsable,
                     versioning=versioning,
-                    creator=creator,
-                    creator_display_name=creator_display_name,
+                    owner=owner,
+                    owner_display_name=owner_display_name,
                     permissions=_permissions(acl, acl_data, auth),
                 )
             )
@@ -117,7 +117,7 @@ async def create_namespace(
 ) -> NamespaceOut:
     """Create a new namespace.
 
-    The authenticated caller becomes the namespace creator and is
+    The authenticated caller becomes the namespace owner and is
     automatically granted read, write and admin regardless of
     the supplied ``roles`` list.
 
@@ -145,12 +145,12 @@ async def create_namespace(
     try:
         storage.create_namespace(
             slug,
-            creator=auth.subject,
+            owner=auth.subject,
             public_read=body.public_read,
             roles=roles,
             versioning=body.versioning,
             browsable=body.browsable,
-            creator_display_name=auth.display_name,
+            owner_display_name=auth.display_name,
             display_name=body.name,
         )
     except NamespaceExists:
@@ -164,8 +164,8 @@ async def create_namespace(
         public_read=body.public_read,
         browsable=body.browsable,
         versioning=body.versioning,
-        creator=auth.subject,
-        creator_display_name=auth.display_name,
+        owner=auth.subject,
+        owner_display_name=auth.display_name,
         permissions=PermissionsOut(read=True, write=True, admin=True),
     )
 
@@ -208,7 +208,7 @@ async def delete_namespace(
 ) -> None:
     """Delete a namespace and all its contents.
 
-    Only the namespace creator may delete a namespace.
+    Only the namespace owner may delete a namespace.
 
     ---
 
@@ -217,16 +217,16 @@ async def delete_namespace(
     :param storage: Storage instance (injected).
     :param acl: ACL cache instance (injected).
     :raises 404: If the namespace does not exist.
-    :raises 403: If the caller is not the namespace creator.
+    :raises 403: If the caller is not the namespace owner.
     """
     if not storage.namespace_exists(namespace):
         raise HTTPException(status_code=404, detail="Namespace not found")
     ns_dir = storage.namespace_dir(namespace)
-    creator = acl.get_creator(ns_dir)
-    if creator and auth.subject != creator:
+    owner = acl.get_owner(ns_dir)
+    if owner and auth.subject != owner:
         raise HTTPException(
             status_code=403,
-            detail="Only the namespace creator may delete it",
+            detail="Only the namespace owner may delete it",
         )
     try:
         storage.delete_namespace(namespace)
@@ -389,8 +389,8 @@ async def transfer_namespace_owner(
     """Transfer namespace ownership to the authenticated caller.
 
     Any principal with admin permission on the namespace (including
-    the current creator) may take ownership.  After this call, the caller
-    becomes the new creator and inherits all creator privileges.
+    the current owner) may take ownership.  After this call, the caller
+    becomes the new owner and inherits all owner privileges.
 
     ---
 

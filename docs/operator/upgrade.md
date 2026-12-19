@@ -23,7 +23,7 @@ old one) before upgrading.
 
 Changing a namespace's roles, its `public_read` and `browsable`
 flags or its owner now needs the new `admin` permission.  Before,
-`write` was enough.  After the upgrade only the creator of each
+`write` was enough.  After the upgrade only the owner of each
 namespace has admin until you grant it.  Find the namespaces where
 a role has write:
 
@@ -33,7 +33,7 @@ grep -l 'write = true' /data/namespaces/*/namespace.toml
 
 For each role that should keep managing access, add
 `admin = true` to its `[[access.roles]]` entry, or let the
-namespace's creator tick **Admin** in **Manage Access**.  Roles
+namespace's owner tick **Admin** in **Manage Access**.  Roles
 used by CI publishers should keep only `write`.
 
 ### Issuer validation (recommended)

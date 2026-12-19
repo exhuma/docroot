@@ -236,7 +236,7 @@ const aclExample = computed(
   () =>
     `# /data/namespaces/${targetNamespace.value}/namespace.toml
 
-creator = "alice"
+owner = "alice"
 versioning = "semver"
 
 [access]

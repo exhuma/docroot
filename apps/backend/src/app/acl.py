@@ -97,15 +97,15 @@ class AclCache:
                 return True
         return False
 
-    def _is_creator(self, acl: dict[str, object], subject: str) -> bool:
+    def _is_owner(self, acl: dict[str, object], subject: str) -> bool:
         """Return True if *subject* created the namespace.
 
         :param acl: Parsed ACL data from :meth:`get`.
         :param subject: JWT subject of the authenticated principal.
-        :returns: True for the recorded creator.
+        :returns: True for the recorded owner.
         """
-        creator = acl.get("creator")
-        return bool(subject and creator and subject == str(creator))
+        owner = acl.get("owner")
+        return bool(subject and owner and subject == str(owner))
 
     def can_read(
         self,
@@ -116,7 +116,7 @@ class AclCache:
         """Return True if the given roles or subject grant read access.
 
         Public namespaces (``public_read = true``) are always
-        readable.  The creator, and roles with ``read`` or
+        readable.  The owner, and roles with ``read`` or
         ``admin``, may read.
 
         :param acl: Parsed ACL data from :meth:`get`.
@@ -128,7 +128,7 @@ class AclCache:
             return False
         return (
             self.is_public_read(acl)
-            or self._is_creator(acl, subject)
+            or self._is_owner(acl, subject)
             or self._role_grants(acl, roles, ("read", "admin"))
         )
 
@@ -141,7 +141,7 @@ class AclCache:
         """Return True if the given roles or subject grant write access.
 
         Write covers the content: projects, uploads, versions and
-        refs.  The creator, and roles with ``write`` or ``admin``,
+        refs.  The owner, and roles with ``write`` or ``admin``,
         may write.
 
         :param acl: Parsed ACL data from :meth:`get`.
@@ -149,7 +149,7 @@ class AclCache:
         :param subject: JWT subject of the authenticated principal.
         :returns: True if write is permitted.
         """
-        return self._is_creator(acl, subject) or self._role_grants(
+        return self._is_owner(acl, subject) or self._role_grants(
             acl, roles, ("write", "admin")
         )
 
@@ -162,7 +162,7 @@ class AclCache:
         """Return True if the given roles or subject may administer.
 
         Administration covers who may access the namespace: its
-        roles, its public flags and its ownership.  The creator, and
+        roles, its public flags and its ownership.  The owner, and
         roles with ``admin``, may administer.
 
         :param acl: Parsed ACL data from :meth:`get`.
@@ -170,9 +170,7 @@ class AclCache:
         :param subject: JWT subject of the authenticated principal.
         :returns: True if administration is permitted.
         """
-        return self._is_creator(acl, subject) or self._role_grants(
-            acl, roles, ("admin",)
-        )
+        return self._is_owner(acl, subject) or self._role_grants(acl, roles, ("admin",))
 
     def can_browse(
         self,
@@ -203,12 +201,12 @@ class AclCache:
             return False
         return bool(access.get("browsable", False))
 
-    def get_creator(self, namespace_dir: Path) -> str | None:
-        """Return the creator subject stored in the namespace TOML.
+    def get_owner(self, namespace_dir: Path) -> str | None:
+        """Return the owner subject stored in the namespace TOML.
 
         :param namespace_dir: Path to the namespace directory.
-        :returns: Creator subject string, or None if not recorded.
+        :returns: Owner subject string, or None if not recorded.
         """
         data = self.get(namespace_dir)
-        creator = data.get("creator")
-        return str(creator) if creator else None
+        owner = data.get("owner")
+        return str(owner) if owner else None

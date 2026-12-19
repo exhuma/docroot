@@ -128,8 +128,8 @@ Namespace directory:
 `namespace.toml` top-level fields include:
 
 ```
-creator = "<subject>"
-creator_display_name = "<display name>"
+owner = "<subject>"
+owner_display_name = "<display name>"
 display_name = "<human-readable namespace name>"
 ```
 
@@ -387,8 +387,18 @@ Rules:
 * Admin covers access: reading and changing roles, the
   `public_read` and `browsable` flags, and taking ownership.  It
   implies read and write.  Write alone never grants admin.
-* The creator has read, write and admin; only the creator may
+* The owner has read, write and admin; only the owner may
   delete the namespace.
+
+Ownership model:
+
+* Any authenticated user may create a namespace and becomes its
+  owner.  No role is needed.
+* There is no instance-wide administrator.  Every permission is
+  granted by a namespace's own ACL.
+* The owner hands a namespace over by giving admin to a role the
+  successor holds; the successor then takes ownership.  The same
+  path recovers a namespace whose owner has left.
 * Role matching is exact string match.
 
 ACL must be:
