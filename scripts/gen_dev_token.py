@@ -17,7 +17,9 @@ The token is signed with the dev RSA private key at
 
 ``--as`` picks a preset user that mirrors the development Keycloak
 realm: ``alice`` holds ``docroot-editor``, ``bob`` holds
-``docroot-reader``.  ``--sub`` and ``--roles`` override the preset.
+``docroot-reader``, ``carol`` holds no role and ``ci`` holds
+``docroot-publisher`` (the realm's ``docroot-cli`` service
+account).  ``--sub`` and ``--roles`` override the preset.
 
 ``--shape`` selects the identity provider whose claim layout the
 token imitates, so that the matching role extractor can read it.
@@ -39,6 +41,8 @@ ROOT = Path(__file__).parent.parent
 USERS: dict[str, dict[str, str]] = {
     "alice": {"name": "Alice Example", "roles": "docroot-editor"},
     "bob": {"name": "Bob Example", "roles": "docroot-reader"},
+    "carol": {"name": "Carol Example", "roles": ""},
+    "ci": {"name": "CI publisher", "roles": "docroot-publisher"},
 }
 
 try:

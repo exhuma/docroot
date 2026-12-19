@@ -453,6 +453,8 @@ Generate a token and paste it into the UI with **Set token**:
 ```bash
 task gen-token -- --as alice    # docroot-editor
 task gen-token -- --as bob      # docroot-reader
+task gen-token -- --as carol    # no role
+task gen-token -- --as ci       # docroot-publisher
 ```
 
 `--sub`, `--roles`, `--client` and `--client-roles` shape the
@@ -474,5 +476,18 @@ and token renewal.
 |---|---|---|
 | `alice` | `alice` | `docroot-editor` |
 | `bob` | `bob` | `docroot-reader` |
+| `carol` | `carol` | *(none)* |
+
+For CI-style uploads, the confidential client `docroot-cli`
+(secret `docroot-cli-dev-secret`) has a service account with the
+role `docroot-publisher`:
+
+```bash
+curl -s http://localhost:8080/realms/docroot/\
+protocol/openid-connect/token \
+  -d grant_type=client_credentials \
+  -d client_id=docroot-cli \
+  -d client_secret=docroot-cli-dev-secret
+```
 
 Admin console: `http://localhost:8080/admin` (admin / admin)
