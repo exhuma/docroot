@@ -31,6 +31,7 @@ from app.storage import (
     BUILD_PREFIX,
     FilesystemStorage,
     LocaleNotFound,
+    ProjectExists,
     VersionNotFound,
     is_build,
 )
@@ -247,11 +248,14 @@ async def upload_version(
         require_path_segment(ref, "ref")
     requested_versioning = versioning or ""
     if not storage.project_exists(namespace, project):
-        storage.create_project(
-            namespace,
-            project,
-            versioning=requested_versioning,
-        )
+        try:
+            storage.create_project(
+                namespace,
+                project,
+                versioning=requested_versioning,
+            )
+        except ProjectExists:
+            pass  # a concurrent upload created it; use that one
     elif requested_versioning:
         proj_meta = storage.get_project_meta(namespace, project)
         stored_versioning = str(proj_meta.get("versioning", ""))

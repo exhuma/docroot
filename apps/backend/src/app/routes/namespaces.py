@@ -24,7 +24,7 @@ from app.schemas import (
     NamespaceOut,
 )
 from app.slugify import slugify
-from app.storage import FilesystemStorage, NamespaceNotFound
+from app.storage import FilesystemStorage, NamespaceExists, NamespaceNotFound
 
 router = APIRouter(prefix="/api/namespaces", tags=["namespaces"])
 
@@ -103,6 +103,7 @@ async def create_namespace(
     :param auth: Authenticated principal (required, injected).
     :param storage: Storage instance (injected).
     :returns: Created namespace object.
+    :raises 409: If a namespace with the same slug exists.
     """
     roles = [{"role": r.role, "read": r.read, "write": r.write} for r in body.roles]
     slug = slugify(body.name)
@@ -114,16 +115,22 @@ async def create_namespace(
                 "so that a valid slug can be derived."
             ),
         )
-    storage.create_namespace(
-        slug,
-        creator=auth.subject,
-        public_read=body.public_read,
-        roles=roles,
-        versioning=body.versioning,
-        browsable=body.browsable,
-        creator_display_name=auth.display_name,
-        display_name=body.name,
-    )
+    try:
+        storage.create_namespace(
+            slug,
+            creator=auth.subject,
+            public_read=body.public_read,
+            roles=roles,
+            versioning=body.versioning,
+            browsable=body.browsable,
+            creator_display_name=auth.display_name,
+            display_name=body.name,
+        )
+    except NamespaceExists:
+        raise HTTPException(
+            status_code=409,
+            detail=f"A namespace named '{slug}' already exists",
+        )
     return NamespaceOut(
         name=slug,
         display_name=body.name,

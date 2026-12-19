@@ -66,6 +66,14 @@ class RefNotFound(Exception):
     """Raised when a named ref does not exist."""
 
 
+class NamespaceExists(Exception):
+    """Raised when a namespace with the same name already exists."""
+
+
+class ProjectExists(Exception):
+    """Raised when a project with the same name already exists."""
+
+
 @dataclass
 class NamespaceUsageInfo:
     """Disk usage information for a single namespace.
@@ -373,6 +381,8 @@ class FilesystemStorage:
     ) -> None:
         """Create a namespace directory with a default ACL file.
 
+        Names are unique: creating the directory is the claim, so of
+        two concurrent requests for one name exactly one succeeds.
         The creator is stored in namespace.toml and automatically
         granted write access (in addition to any supplied roles).
         The ``creator_display_name`` is stored as a weak-reference
@@ -388,23 +398,26 @@ class FilesystemStorage:
         :param creator_display_name: Human-readable name for the
             creator stored as a weak-reference.
         :param display_name: Human-readable namespace display name.
+        :raises NamespaceExists: If the namespace already exists.
         """
         ns_dir = self._namespace_dir(name)
-        ns_dir.mkdir(parents=True, exist_ok=True)
-        (ns_dir / "projects").mkdir(exist_ok=True)
-        toml_path = ns_dir / "namespace.toml"
-        if not toml_path.exists():
-            all_roles: list[dict[str, object]] = list(roles or [])
-            _write_namespace_toml(
-                toml_path,
-                creator=creator,
-                public_read=public_read,
-                roles=all_roles,
-                versioning=versioning,
-                browsable=browsable,
-                creator_display_name=creator_display_name,
-                display_name=display_name,
-            )
+        ns_dir.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            ns_dir.mkdir()
+        except FileExistsError:
+            _log.warning("Namespace already exists: %s", name)
+            raise NamespaceExists(name) from None
+        (ns_dir / "projects").mkdir()
+        _write_namespace_toml(
+            ns_dir / "namespace.toml",
+            creator=creator,
+            public_read=public_read,
+            roles=list(roles or []),
+            versioning=versioning,
+            browsable=browsable,
+            creator_display_name=creator_display_name,
+            display_name=display_name,
+        )
         _log.info("Namespace created: %s", name)
 
     def delete_namespace(self, name: str) -> None:
@@ -534,22 +547,26 @@ class FilesystemStorage:
         :param display_name: Human-readable project display name.
         :param versioning: Versioning scheme name or regex string.
         :raises NamespaceNotFound: If the namespace does not exist.
+        :raises ProjectExists: If the project already exists.
         """
         ns_dir = self._namespace_dir(namespace)
         if not ns_dir.exists():
             _log.warning("Namespace not found: %s", namespace)
             raise NamespaceNotFound(namespace)
         proj_dir = self._project_dir(namespace, project)
-        proj_dir.mkdir(parents=True, exist_ok=True)
-        (proj_dir / "versions").mkdir(exist_ok=True)
-        (proj_dir / "refs").mkdir(exist_ok=True)
-        toml_path = proj_dir / "project.toml"
-        if not toml_path.exists():
-            _write_project_toml(
-                toml_path,
-                display_name or project,
-                versioning=versioning,
-            )
+        proj_dir.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            proj_dir.mkdir()
+        except FileExistsError:
+            _log.warning("Project already exists: %s/%s", namespace, project)
+            raise ProjectExists(project) from None
+        (proj_dir / "versions").mkdir()
+        (proj_dir / "refs").mkdir()
+        _write_project_toml(
+            proj_dir / "project.toml",
+            display_name or project,
+            versioning=versioning,
+        )
         _log.info("Project created: %s/%s", namespace, project)
 
     def delete_project(self, namespace: str, project: str) -> None:

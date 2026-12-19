@@ -49,6 +49,11 @@ curl -s -X POST \
   -d '{"name": "myns", "public_read": false}'
 ```
 
+The URL name is derived from `name` (`"Café Docs"` becomes
+`cafe-docs`).  URL names are unique: when one is taken the
+request fails with `409` and the existing namespace is not
+changed.  The same holds for projects within a namespace.
+
 ### Upload documentation
 
 The project is created automatically on first upload.

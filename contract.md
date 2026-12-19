@@ -156,6 +156,12 @@ segment.  The display name is stored in the respective TOML file.
 A 400 error is returned when no alphanumeric characters remain after
 slugification.
 
+Slugs are unique: a namespace slug across the instance, a project
+slug within its namespace.  Creating a namespace or project whose
+slug already exists fails with 409 and leaves the existing one
+unchanged, whoever asks.  An upload to an existing project adds to
+that project.
+
 Display name constraints:
 
 ```
