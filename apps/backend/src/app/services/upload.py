@@ -20,6 +20,29 @@ from app.zipvalidator import validate_zip
 _log = get_logger(__name__)
 
 
+def _extract(zip_path: Path, extract_dir: Path) -> None:
+    """Extract a validated archive, skipping metadata and symlinks.
+
+    An uploaded ``metadata.toml`` is dropped because the server
+    writes its own.  Symlink entries are skipped as a second line
+    of defence; :func:`validate_zip` already rejects them.
+
+    :param zip_path: Archive that passed :func:`validate_zip`.
+    :param extract_dir: Empty directory to extract into.
+    :raises ValueError: If an entry's data is corrupt.
+    """
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            for member in zf.infolist():
+                if member.filename == "metadata.toml":
+                    continue
+                if stat.S_ISLNK(member.external_attr >> 16):
+                    continue
+                zf.extract(member, extract_dir)
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"Archive is corrupt: {exc}") from exc
+
+
 async def install_upload(
     file: UploadFile,
     namespace: str,
@@ -72,8 +95,11 @@ async def install_upload(
         zip_path = tmpdir / "upload.zip"
         zip_path.write_bytes(await file.read())
 
+        extract_dir = tmpdir / "content"
+        extract_dir.mkdir()
         try:
             validate_zip(zip_path)
+            _extract(zip_path, extract_dir)
         except ValueError as exc:
             _log.warning(
                 "Upload rejected (invalid ZIP): %s/%s/%s/%s — %s",
@@ -84,17 +110,6 @@ async def install_upload(
                 exc,
             )
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-        extract_dir = tmpdir / "content"
-        extract_dir.mkdir()
-        with zipfile.ZipFile(zip_path) as zf:
-            for member in zf.infolist():
-                if member.filename == "metadata.toml":
-                    continue
-                unix_mode = member.external_attr >> 16
-                if stat.S_ISLNK(unix_mode):
-                    continue
-                zf.extract(member, extract_dir)
 
         try:
             if build is not None and ref is not None:

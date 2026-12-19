@@ -267,3 +267,31 @@ def test_upload_cannot_plant_ref_into_other_namespace(
     assert response.status_code == 400
     assert storage.list_refs("myns", "p") == {}
     assert [entry.name for entry in victim_version.iterdir()] == ["en"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"this is plain text, not an archive",
+        _make_zip_bytes({"index.html": "<h1>" + "x" * 200 + "</h1>"})[:-60],
+        _make_zip_bytes({"index.html": "<h1>intact</h1>"}).replace(
+            b"intact", b"broken"
+        ),
+    ],
+    ids=["not-a-zip", "truncated-zip", "corrupt-entry"],
+)
+def test_upload_of_unreadable_archive_returns_422(
+    tmp_path: Path, payload: bytes
+) -> None:
+    """Ensure a file that cannot be read as a ZIP is a client error."""
+    client, storage = _make_client(tmp_path)
+    storage.create_namespace("myns", creator=_WRITER_SUBJECT)
+
+    response = client.post(
+        "/api/namespaces/myns/projects/demo/upload",
+        files={"file": ("docs.zip", payload, "application/zip")},
+        data={"version": "1.0.0", "locale": "en"},
+    )
+
+    assert response.status_code == 422
+    assert storage.list_versions("myns", "demo") == []
