@@ -150,7 +150,7 @@ function openRefDialog(item: VersionInfo) {
 
 /** Label for a build: its key (the name without `@`) and upload time. */
 function buildLabel(item: VersionInfo): string {
-  const date = item.uploaded_at ? new Date(item.uploaded_at).toLocaleString(locale.value) : '?'
+  const date = item.built_at ? new Date(item.built_at).toLocaleString(locale.value) : '?'
   return t('buildLabel', { key: item.name.slice(1), date })
 }
 

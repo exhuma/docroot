@@ -3,7 +3,8 @@
 An upload naming a build key and a ref installs that locale of the
 build and moves the ref to it.  A build no ref points to any more
 is deleted; named versions never are.  Content is checked through
-the ref's symlink, the path nginx serves.
+the ref's symlink, the path nginx serves.  The version list's build
+times are tested here too, since builds are ordered by them.
 """
 
 import io
@@ -223,3 +224,48 @@ def test_version_list_shows_builds_first_newest_upload_first(
         ("@a", True, ["beta"]),
         ("1.0.0", False, []),
     ]
+
+
+def test_version_list_shows_build_time_or_upload_time_in_utc(
+    client: TestClient, storage: FilesystemStorage
+) -> None:
+    """Ensure each entry shows its build time in UTC, else its upload time."""
+    upload(
+        client,
+        {"index.html": "r"},
+        version="1.0.0",
+        built_at="2026-12-19T16:00:00+02:00",
+        upload_timestamp="2026-12-19T15:30:00Z",
+    )
+    upload(
+        client,
+        {"index.html": "m"},
+        build="c1",
+        ref="main",
+        upload_timestamp="2026-12-19T15:00:00Z",
+    )
+
+    body = client.get(f"/api/namespaces/{NS}/projects/{PROJ}/versions").json()
+
+    assert [(v["name"], v["built_at"]) for v in body] == [
+        ("@c1", "2026-12-19T15:00:00+00:00"),
+        ("1.0.0", "2026-12-19T14:00:00+00:00"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        pytest.param({"built_at": "yesterday"}, id="built-at-not-a-time"),
+        pytest.param({"built_at": "2026-12-19T14:00:00"}, id="built-at-no-zone"),
+        pytest.param({"upload_timestamp": "2026-12-19"}, id="upload-no-zone"),
+    ],
+)
+def test_upload_with_invalid_timestamp_returns_400(
+    client: TestClient, storage: FilesystemStorage, form: dict[str, str]
+) -> None:
+    """Ensure a timestamp without a time zone gets 400 and stores nothing."""
+    status = upload(client, {"index.html": "x"}, version="1.0.0", **form)
+
+    assert status == 400
+    assert storage.list_versions(NS, PROJ) == []

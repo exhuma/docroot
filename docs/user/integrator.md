@@ -86,9 +86,14 @@ projects/myproject/upload" \
   -H "Authorization: Bearer $TOKEN" \
   -F "file=@docs.zip" \
   -F "build=$CI_COMMIT_SHA" \
+  -F "built_at=$(git log -1 --format=%cI)" \
   -F "locale=en" \
   -F "ref=main"
 ```
+
+`built_at` is optional: the version list shows it as the build
+date, or the upload time when it is missing.  It needs a time zone,
+as does `upload_timestamp`.
 
 The key names one state of the docs: a commit SHA, a tag or a
 pipeline ID, never a branch name.  Upload every locale with the

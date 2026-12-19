@@ -126,6 +126,7 @@ def _write_upload_metadata(
     uploader_subject: str,
     upload_timestamp: str,
     locale: str,
+    built_at: str | None = None,
 ) -> None:
     """Replace any uploaded ``metadata.toml`` with the server-generated one.
 
@@ -133,16 +134,17 @@ def _write_upload_metadata(
     :param uploader_subject: JWT subject of the uploader.
     :param upload_timestamp: ISO 8601 timestamp string.
     :param locale: Two-letter locale code.
+    :param built_at: ISO 8601 time the docs were built, if known.
     """
     (source_dir / "metadata.toml").unlink(missing_ok=True)
-    _write_toml_simple(
-        source_dir / "metadata.toml",
-        {
-            "upload_timestamp": upload_timestamp or "",
-            "uploader_subject": uploader_subject or "",
-            "locale": locale,
-        },
-    )
+    fields: dict[str, object] = {
+        "upload_timestamp": upload_timestamp or "",
+        "uploader_subject": uploader_subject or "",
+        "locale": locale,
+    }
+    if built_at:
+        fields["built_at"] = built_at
+    _write_toml_simple(source_dir / "metadata.toml", fields)
 
 
 def _write_namespace_toml(
@@ -623,6 +625,7 @@ class FilesystemStorage:
         ref: str | None,
         uploader_subject: str,
         upload_timestamp: str,
+        built_at: str | None = None,
     ) -> None:
         """Extract and atomically install a version+locale artifact.
 
@@ -638,6 +641,7 @@ class FilesystemStorage:
             (e.g. ``"latest"``). When ``None``, no ref is set.
         :param uploader_subject: JWT subject of the uploader.
         :param upload_timestamp: ISO 8601 timestamp string.
+        :param built_at: ISO 8601 time the docs were built, if known.
         :raises VersionConflict: If the version+locale already
             exists.
         """
@@ -660,7 +664,7 @@ class FilesystemStorage:
                     raise VersionConflict(f"{namespace}/{project}/{version}/{locale}")
 
                 _write_upload_metadata(
-                    source_dir, uploader_subject, upload_timestamp, locale
+                    source_dir, uploader_subject, upload_timestamp, locale, built_at
                 )
 
                 self._atomic_move(source_dir, final_path)
@@ -764,10 +768,11 @@ class FilesystemStorage:
         """
         return [v for v in self._version_entries(namespace, project) if is_build(v)]
 
-    def get_upload_timestamp(
-        self, namespace: str, project: str, version: str
-    ) -> str | None:
-        """Return the latest upload timestamp among a version's locales.
+    def get_built_at(self, namespace: str, project: str, version: str) -> str | None:
+        """Return when a version's newest locale was built.
+
+        A locale uploaded without a build time counts with its upload
+        time.
 
         :param namespace: Namespace name.
         :param project: Project name.
@@ -781,7 +786,7 @@ class FilesystemStorage:
                 data = tomllib.loads((meta / "metadata.toml").read_text())
             except OSError, tomllib.TOMLDecodeError:
                 continue
-            stamp = data.get("upload_timestamp")
+            stamp = data.get("built_at") or data.get("upload_timestamp")
             if isinstance(stamp, str) and stamp:
                 stamps.append(stamp)
         return max(stamps, default=None)
@@ -901,6 +906,7 @@ class FilesystemStorage:
         source_dir: Path,
         uploader_subject: str,
         upload_timestamp: str,
+        built_at: str | None = None,
     ) -> str:
         """Install an upload as a locale of build *build_key*; move *ref_name*.
 
@@ -917,6 +923,7 @@ class FilesystemStorage:
         :param source_dir: Directory with extracted ZIP content.
         :param uploader_subject: JWT subject of the uploader.
         :param upload_timestamp: ISO 8601 timestamp string.
+        :param built_at: ISO 8601 time the docs were built, if known.
         :returns: Name of the build (``@<key>``).
         :raises VersionConflict: If the build already has *locale*.
         """
@@ -933,6 +940,7 @@ class FilesystemStorage:
                 None,
                 uploader_subject,
                 upload_timestamp,
+                built_at,
             )
             previous = self._read_ref(namespace, project, ref_name)
             self._write_ref(namespace, project, ref_name, build)

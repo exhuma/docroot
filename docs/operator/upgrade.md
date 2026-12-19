@@ -19,6 +19,13 @@ The command prints nothing when there is nothing to do.  Rename
 any version it lists (re-upload under a new name, then delete the
 old one) before upgrading.
 
+### Upload timestamps need a time zone
+
+An upload's `upload_timestamp` field, if given, must now be an ISO
+8601 time with a time zone, for example `2026-12-19T14:00:00Z`.  A
+time without one is refused with 400.  Check CI jobs that set the
+field.
+
 ### Admin permission for access rules
 
 Changing a namespace's roles, its `public_read` and `browsable`
