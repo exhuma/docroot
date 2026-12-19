@@ -86,8 +86,9 @@ docker compose -p compose exec api cat \
 
 Restart with `task stack-down -- -v` and `task stack-up:oidc`.
 Log in as alice through **Login with OIDC**, create `Product`
-again and grant `docroot-publisher` write access as in part one,
-using alice's token (copy it from the token dialog) as `$ALICE`.
+again and grant `docroot-publisher` write access as in part one.
+Use alice's Keycloak token as `$ALICE`: in the browser's
+developer tools it is the local-storage entry `docroot_token`.
 
 ::::{runbook} oidc
 :::{step} Get a pipeline token from Keycloak
