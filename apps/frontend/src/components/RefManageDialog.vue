@@ -4,8 +4,11 @@
     :model-value="modelValue"
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <v-card :title="t('manageRefsTitle', { version })">
+    <v-card :title="t('manageRefsTitle', { version: label ?? version })">
       <v-card-text>
+        <v-alert v-if="label" class="mb-4" density="compact" type="info">
+          {{ t('buildDeletedWithLastRef') }}
+        </v-alert>
         <!-- Existing refs pointing to this version -->
         <div v-if="currentRefs.length > 0" class="mb-4">
           <div class="text-subtitle-2 mb-2">{{ t('assignedRefs') }}</div>
@@ -75,6 +78,8 @@ const props = defineProps<{
   project: string
   token: string
   version: string
+  /** Display name for a build, shown instead of its `@` name. */
+  label?: string
 }>()
 
 const emit = defineEmits<{

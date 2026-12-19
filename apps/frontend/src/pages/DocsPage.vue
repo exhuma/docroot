@@ -261,16 +261,28 @@ function onPanelKeydown(event: KeyboardEvent) {
   panelPos.value = clampPos(top + delta[1], left + delta[0], rect.width, rect.height)
 }
 
-const versionNames = computed(() => versions.value.map((v) => v.name))
+/** Selectable names: named versions, plus the refs of builds. */
+const versionNames = computed(() => versions.value.flatMap((v) => (v.build ? v.refs : [v.name])))
+
+/** True when the selected name is a ref rather than a version. */
+const selectedIsRef = computed(() =>
+  versions.value.some((v) => v.refs.includes(selectedVersion.value)),
+)
 
 const availableLocales = computed(() => {
-  const ver = versions.value.find((v) => v.name === selectedVersion.value)
+  const ver = versions.value.find(
+    (v) => v.name === selectedVersion.value || v.refs.includes(selectedVersion.value),
+  )
   return ver ? ver.locales : []
 })
 
 const iframeSrc = computed(() => {
   if (!resolved.value) return ''
   const { version, locale } = resolved.value
+  // A ref URL keeps following the ref after it moves to a new build.
+  if (selectedIsRef.value) {
+    return `/${namespace}/${project}/ref/${selectedVersion.value}/${locale}/`
+  }
   return `/${namespace}/${project}/` + `${version}/${locale}/`
 })
 
@@ -285,7 +297,8 @@ async function resolve() {
       token.value,
     )
     fallbackUsed.value = resolved.value.fallback_used
-    updatePageTitle(resolved.value.version)
+    const shown = resolved.value.version
+    updatePageTitle(shown.startsWith('@') ? selectedVersion.value : shown)
   } catch (error_) {
     error.value = (error_ as Error).message
   }
