@@ -44,8 +44,10 @@ versions/meta/en/metadata.toml
 :::
 
 :::{step} Unusual file names survive
-Upload `ok-unicode-names.zip` as `unicode` and open the docs.
-Append `Überblick und Ärger.html` to the address.
+Upload `ok-unicode-names.zip` as `unicode`.  Open
+<http://localhost/uploads/demo/unicode/en/> (the docs address
+without `/docs/`: the viewer page takes no file path) and append
+`Überblick und Ärger.html`.
 
 **Expect:** the page with "ÄÖÜ ß 日本語" loads.
 :::
