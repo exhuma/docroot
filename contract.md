@@ -210,9 +210,9 @@ Required interface methods:
 
 * `list_projects(namespace)`
 
-* `create_version(namespace, project, version, locale, source_dir, ref, uploader_subject, upload_timestamp)`
+* `create_version(namespace, project, version, locale, source_dir, ref, uploader_subject, upload_timestamp, built_at)`
 
-* `create_build(namespace, project, build_key, ref, locale, source_dir, uploader_subject, upload_timestamp)`
+* `create_build(namespace, project, build_key, ref, locale, source_dir, uploader_subject, upload_timestamp, built_at)`
 
 * `delete_version(namespace, project, version, locale)`
 
@@ -244,10 +244,14 @@ Multipart form:
 
 * `file`: zip archive
 * `version`: string (optional; see below)
+* `build`: build key string (optional; instead of `version`)
 * `locale`: 2-letter lowercase string (required)
-* `ref`: string (optional; required when `version` is absent)
+* `ref`: string (optional; required with `build`)
 * `uploader_subject`: string (optional)
-* `upload_timestamp`: string (optional; RFC3339 recommended)
+* `upload_timestamp`: ISO 8601 time with a time zone (optional;
+  defaults to now)
+* `built_at`: ISO 8601 time with a time zone at which the docs were
+  built, e.g. the commit time (optional)
 * `versioning`: versioning scheme string (optional; used when creating the
   project implicitly, or to validate the stored scheme has not changed)
 * `force`: boolean (optional, default false; bypasses versioning-scheme
@@ -270,6 +274,7 @@ Validation:
   a `ref`
 * `version`, if given, does not start with `@`
 * Version+locale, or build+locale, does not already exist
+* `upload_timestamp` and `built_at`, if given, carry a time zone
 * Write permission granted
 * ZIP contains top-level `index.html`
 * No path traversal entries
@@ -493,8 +498,10 @@ Behavior:
 * Locale selector in the documentation overlay, scoped to selected version
 * Refs clearly labeled on the versions they point to
 * Builds shown by their key and upload time, with their refs
-* Upload button visible only if write permission
-* Access management visible only if admin permission
+* Upload enabled only with write permission, access management only
+  with admin permission; otherwise shown disabled, with the reason
+* Errors never move or cover controls: page errors go to an app-wide
+  status bar, dialog errors to a reserved line in the dialog
 * The UI learns the caller's permissions from the API
   (`GET /api/namespaces/{namespace}/permissions` and the namespace
   list), never from the token alone
@@ -589,7 +596,11 @@ Fields:
 upload_timestamp
 uploader_subject
 locale
+built_at  (only when the upload gave one)
 ```
+
+Both timestamps are stored in UTC.  The version list shows each
+version's build time, or its upload time when none was given.
 
 Nothing else required in v1.
 

@@ -45,12 +45,20 @@ logged in as carol.
 **Expect:** `Team Secret` is listed in neither case.
 :::
 
+:::{step} A new token shows what it may see
+Still on carol's namespace list, set bob's token through
+**Login** without reloading the page.
+
+**Expect:** `Team Secret` appears right away.
+:::
+
 :::{step} A team member can read
 Log in as bob and open `Team Secret` → `Handbook` → `en`.
 
-**Expect:** the page shows "Demo docs 1.0.0 en".  bob sees no
-**Upload** or **Create** button and no manage-access (shield)
-icon on `Team Secret`.
+**Expect:** the page shows "Demo docs 1.0.0 en".  For bob,
+**Upload** and **Create** are disabled and say they need write
+permission; the manage-access (shield) button on `Team Secret` is
+disabled and says it needs admin permission.
 :::
 
 :::{step} Direct links refuse outsiders

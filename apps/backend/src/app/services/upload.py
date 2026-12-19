@@ -54,6 +54,7 @@ async def install_upload(
     uploader_subject: str,
     upload_timestamp: str | None,
     storage: FilesystemStorage,
+    built_at: str | None = None,
 ) -> None:
     """Validate, extract, and install a documentation ZIP upload.
 
@@ -74,6 +75,7 @@ async def install_upload(
     :param uploader_subject: JWT subject of the uploader.
     :param upload_timestamp: ISO 8601 timestamp; defaults to now.
     :param storage: Storage instance.
+    :param built_at: ISO 8601 time the docs were built, if known.
     :raises HTTPException: 422 for invalid ZIP; 409 for conflicts.
     """
     if upload_timestamp is None:
@@ -122,6 +124,7 @@ async def install_upload(
                     extract_dir,
                     uploader_subject,
                     upload_timestamp,
+                    built_at,
                 )
             elif version is not None:
                 storage.create_version(
@@ -133,6 +136,7 @@ async def install_upload(
                     ref,
                     uploader_subject,
                     upload_timestamp,
+                    built_at,
                 )
             else:
                 raise ValueError("An upload needs a version, or a build and a ref")

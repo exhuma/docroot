@@ -62,9 +62,11 @@
 
     <!-- Expandable body with version/locale selectors -->
     <v-card-text v-if="expanded">
-      <v-alert v-if="fallbackUsed && resolved" class="mb-3" density="compact" type="info">
-        {{ t('fallbackNotice', { locale: resolved.locale }) }}
-      </v-alert>
+      <MessageLine
+        class="mb-3"
+        :text="fallbackUsed && resolved ? t('fallbackNotice', { locale: resolved.locale }) : null"
+        type="info"
+      />
 
       <v-select
         v-model="selectedVersion"
@@ -106,6 +108,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, type ResolveResult, type VersionInfo } from '@/api'
 import { ensureValidToken, token } from '@/auth'
 import BuildMeta from '@/components/BuildMeta.vue'
+import MessageLine from '@/components/MessageLine.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -337,17 +340,25 @@ async function onVisibilityChange() {
   }
 }
 
-onMounted(async () => {
-  updatePageTitle(selectedVersion.value)
-  window.addEventListener('resize', clampPanel)
-  document.addEventListener('visibilitychange', onVisibilityChange)
+/** Load the version list the current token may see. */
+async function loadVersions() {
   try {
     versions.value = await api.listVersions(namespace, project, token.value)
   } catch (error_) {
     error.value = (error_ as Error).message
   }
+}
+
+onMounted(async () => {
+  updatePageTitle(selectedVersion.value)
+  window.addEventListener('resize', clampPanel)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  await loadVersions()
   await resolve()
 })
+
+// A new token may see other versions; the iframe keeps its page.
+watch(token, loadVersions)
 
 /**
  * Re-resolve whenever version or locale params change in the URL.

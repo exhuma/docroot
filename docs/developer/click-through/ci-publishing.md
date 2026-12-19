@@ -44,11 +44,18 @@ curl -s -w '\n%{http_code}\n' -X POST \
   -H "Authorization: Bearer $PUBLISHER" \
   $B/api/namespaces/product/projects/app/upload \
   -F file=@$C/main-a-en.zip -F build=a1b2c3 \
-  -F locale=en -F ref=main
+  -F built_at=2026-01-02T03:04:05Z -F locale=en -F ref=main
 ```
 
-**Expect:** `201`; the version list shows "build a1b2c3" with its
-upload time and the chip `main`.
+**Expect:** `201`; the version list shows "build a1b2c3" with the
+chip `main`, and **Built** shows 2 January 2026, not today.
+:::
+
+:::{step} Timestamps need a time zone
+Repeat the floating upload with `-F built_at=2026-01-02T03:04:05`
+(no `Z`).
+
+**Expect:** `400`, naming `built_at`.
 :::
 
 :::{step} A build needs a key and a ref

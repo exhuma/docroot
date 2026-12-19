@@ -4,18 +4,16 @@
     <v-btn icon="mdi-arrow-left" :to="`/${namespace}`" />
     <v-toolbar-title> {{ namespace }}/{{ project }} — {{ t('versions') }} </v-toolbar-title>
     <v-spacer />
-    <v-btn v-if="permissions.write" prepend-icon="mdi-upload" @click="uploadDialog = true">
-      {{ t('upload') }}
-    </v-btn>
+    <GatedAction v-slot="{ disabled }" :allowed="permissions.write" :reason="t('needsWrite')">
+      <v-btn :disabled="disabled" prepend-icon="mdi-upload" @click="uploadDialog = true">
+        {{ t('upload') }}
+      </v-btn>
+    </GatedAction>
     <AuthBar />
     <v-progress-linear v-if="loading" absolute color="primary" indeterminate location="bottom" />
   </v-app-bar>
 
   <v-container>
-    <v-alert v-if="error" class="mb-4" type="error">
-      {{ error }}
-    </v-alert>
-
     <v-data-table
       :headers="headers"
       hover
@@ -25,8 +23,8 @@
       :no-data-text="t('noVersions')"
     >
       <template #item.name="{ item }">
-        <span v-if="item.build" class="text-medium-emphasis">
-          {{ buildLabel(item) }}
+        <span v-if="item.build" class="text-medium-emphasis text-no-wrap">
+          {{ t('build') }} <BuildKey :build-key="item.name.slice(1)" />
         </span>
         <template v-else>{{ item.name }}</template>
         <v-chip
@@ -39,6 +37,10 @@
         >
           {{ ref }}
         </v-chip>
+      </template>
+
+      <template #item.built_at="{ item }">
+        <span class="text-no-wrap">{{ item.built_at ? formatDateTime(item.built_at) : '' }}</span>
       </template>
 
       <template #item.locales="{ item }">
@@ -56,14 +58,17 @@
 
       <template #item.actions="{ item }">
         <div class="d-flex justify-end">
-          <v-btn
-            v-if="permissions.write"
-            density="compact"
-            icon="mdi-tag-multiple"
-            size="small"
-            :title="t('manageRefs')"
-            @click="openRefDialog(item)"
-          />
+          <GatedAction v-slot="{ disabled }" :allowed="permissions.write" :reason="t('needsWrite')">
+            <v-btn
+              :aria-label="t('manageRefs')"
+              density="compact"
+              :disabled="disabled"
+              icon="mdi-tag-multiple"
+              size="small"
+              :title="t('manageRefs')"
+              @click="openRefDialog(item)"
+            />
+          </GatedAction>
         </div>
       </template>
 
@@ -99,10 +104,14 @@ import { useRoute } from 'vue-router'
 import { api, NO_PERMISSIONS, type Permissions, type VersionInfo } from '@/api'
 import { token } from '@/auth'
 import AuthBar from '@/components/AuthBar.vue'
+import BuildKey from '@/components/BuildKey.vue'
+import GatedAction from '@/components/GatedAction.vue'
 import RefManageDialog from '@/components/RefManageDialog.vue'
 import UploadDialog from '@/components/UploadDialog.vue'
+import { formatDateTime } from '@/format'
+import { useStatus } from '@/status'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const route = useRoute()
 const namespace = route.params.namespace as string
 const project = route.params.project as string
@@ -110,28 +119,29 @@ const project = route.params.project as string
 const versions = ref<VersionInfo[]>([])
 const permissions = ref<Permissions>(NO_PERMISSIONS)
 const loading = ref(false)
-const error = ref<string | null>(null)
+const status = useStatus()
 const uploadDialog = ref(false)
 const refDialog = ref(false)
 const refDialogVersion = ref('')
 const refDialogLabel = ref<string | undefined>()
 
 const headers = computed(() => [
-  { title: t('version'), key: 'name', sortable: false, width: '180px' },
+  { title: t('version'), key: 'name', sortable: false },
+  { title: t('builtAt'), key: 'built_at', sortable: false },
   { title: t('locales'), key: 'locales', sortable: false },
   { title: t('actions'), key: 'actions', sortable: false, width: '48px' },
 ])
 
 async function load() {
   loading.value = true
-  error.value = null
+  status.clear()
   try {
     ;[versions.value, permissions.value] = await Promise.all([
       api.listVersions(namespace, project, token.value),
       api.getPermissions(namespace, token.value),
     ])
   } catch (error_) {
-    error.value = (error_ as Error).message
+    status.showError((error_ as Error).message)
   } finally {
     loading.value = false
   }
@@ -148,10 +158,9 @@ function openRefDialog(item: VersionInfo) {
   refDialog.value = true
 }
 
-/** Label for a build: its key (the name without `@`) and upload time. */
+/** Label for a build in the ref dialog: its key, the name without `@`. */
 function buildLabel(item: VersionInfo): string {
-  const date = item.uploaded_at ? new Date(item.uploaded_at).toLocaleString(locale.value) : '?'
-  return t('buildLabel', { key: item.name.slice(1), date })
+  return t('buildLabel', { key: item.name.slice(1) })
 }
 
 /** Name used in docs links: a build is reached through its first ref. */

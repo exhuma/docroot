@@ -48,8 +48,8 @@ export interface VersionInfo {
   refs: string[]
   /** True for a build: its name is `@` plus the uploader's build key. */
   build: boolean
-  /** Upload time of a build (ISO 8601), else null. */
-  uploaded_at: string | null
+  /** When the newest locale was built, else uploaded (ISO 8601, UTC). */
+  built_at: string | null
 }
 
 export interface RefInfo {

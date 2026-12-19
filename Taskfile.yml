@@ -132,6 +132,12 @@ tasks:
     cmds:
       - uv run pytest
 
+  test:frontend:
+    desc: Run frontend unit tests
+    dir: apps/frontend
+    cmds:
+      - npm test
+
   test:docs:
     desc: Run the tests of the local Sphinx extensions
     cmds:
@@ -142,6 +148,7 @@ tasks:
     desc: Run all tests
     deps:
       - test:backend
+      - test:frontend
       - test:docs
 
   format:python:

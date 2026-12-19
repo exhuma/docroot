@@ -5,6 +5,7 @@ versioning config), documentation uploads, and version/locale
 resolution with fallback logic.
 """
 
+from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import (
@@ -40,6 +41,32 @@ from app.version_sorter import sort_versions
 router = APIRouter(tags=["versions"])
 
 
+def _utc_timestamp(value: str | None, field: str) -> str | None:
+    """Normalise an ISO 8601 form value to UTC, or answer 400.
+
+    Stored timestamps are compared as strings, so they must all use
+    the same offset.
+
+    :param value: Form value, or None when absent.
+    :param field: Form field name, for the error message.
+    :returns: The UTC timestamp in ISO 8601, or None.
+    :raises HTTPException: 400 if the value is not an ISO 8601 time
+        with a time zone.
+    """
+    if value is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        parsed = None
+    if parsed is None or parsed.tzinfo is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid {field}: needs an ISO 8601 time with a time zone",
+        )
+    return parsed.astimezone(timezone.utc).isoformat()
+
+
 @router.get(
     "/api/namespaces/{namespace}/projects/{project}/versions",
     response_model=list[VersionOut],
@@ -53,8 +80,9 @@ async def list_versions(
 ) -> list[VersionOut]:
     """List all versions of a project.
 
-    Builds come first, most recently uploaded first, with ``build``
-    set and their upload time.  Named versions follow,
+    Builds come first, most recently built first, with ``build`` set.
+    Every entry carries the time its newest locale was built, or
+    uploaded when no build time was given.  Named versions follow,
     sorted according to the namespace versioning
     scheme (``semver``, ``calver``, ``pep440``, custom regex,
     or default lexicographic order).
@@ -96,11 +124,11 @@ async def list_versions(
             locales=storage.list_locales(namespace, project, build),
             refs=sorted(version_refs.get(build, [])),
             build=True,
-            uploaded_at=storage.get_upload_timestamp(namespace, project, build),
+            built_at=storage.get_built_at(namespace, project, build),
         )
         for build in storage.list_builds(namespace, project)
     ]
-    result.sort(key=lambda b: b.uploaded_at or "", reverse=True)
+    result.sort(key=lambda b: b.built_at or "", reverse=True)
     for v in versions:
         locales = storage.list_locales(namespace, project, v)
         result.append(
@@ -108,6 +136,7 @@ async def list_versions(
                 name=v,
                 locales=locales,
                 refs=sorted(version_refs.get(v, [])),
+                built_at=storage.get_built_at(namespace, project, v),
             )
         )
     return result
@@ -160,6 +189,7 @@ async def upload_version(
     build: Annotated[str | None, Form()] = None,
     uploader_subject: Annotated[str | None, Form()] = None,
     upload_timestamp: Annotated[str | None, Form()] = None,
+    built_at: Annotated[str | None, Form()] = None,
     versioning: Annotated[str | None, Form()] = None,
     force: Annotated[bool, Form()] = False,
     auth: Annotated[AuthContext | None, Depends(get_optional_auth)] = None,
@@ -202,7 +232,10 @@ async def upload_version(
     :param build: Build key chosen by the uploader, e.g. a commit
         SHA (form field).  Excludes ``version``.
     :param uploader_subject: Override uploader identity.
-    :param upload_timestamp: ISO 8601 timestamp (form field).
+    :param upload_timestamp: ISO 8601 timestamp with a time zone
+        (form field).  Defaults to now.
+    :param built_at: ISO 8601 time with a time zone at which the
+        docs were built, e.g. the commit time (form field).
     :param versioning: Versioning scheme for the project
         (form field).  Only used when the project does not yet
         exist, or to validate that the stored scheme has not
@@ -218,8 +251,9 @@ async def upload_version(
         stored project scheme and ``force`` is not set.
     :raises 400: If the version, build, locale or ref is not a
         single path segment, if not exactly one of version and build
-        is given, if a build comes without a ref, or if the version
-        starts with the reserved ``@``.
+        is given, if a build comes without a ref, if the version
+        starts with the reserved ``@``, or if a timestamp is not an
+        ISO 8601 time with a time zone.
     :raises 422: If the ZIP fails validation.
     :raises 409: If the version+locale or build+locale already
         exists.
@@ -244,6 +278,8 @@ async def upload_version(
                 f"'{BUILD_PREFIX}' are reserved",
             )
     require_path_segment(locale, "locale")
+    upload_timestamp = _utc_timestamp(upload_timestamp, "upload_timestamp")
+    built_at = _utc_timestamp(built_at, "built_at")
     if ref is not None:
         require_path_segment(ref, "ref")
     requested_versioning = versioning or ""
@@ -285,6 +321,7 @@ async def upload_version(
         build=build,
         uploader_subject=subject,
         upload_timestamp=upload_timestamp,
+        built_at=built_at,
         storage=storage,
     )
     return {"status": "created"}

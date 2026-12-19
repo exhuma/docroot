@@ -45,7 +45,8 @@ avoid project-external conventions.
 - Every test function must have a docstring starting with
   "Ensure…" that describes the behaviour under test.
 - Test files should have a module-level docstring.
-- Run tests with `task test:backend` (requires `uv` and deps).
+- Run tests with `task test` (all), `task test:backend` (requires
+  `uv` and deps) or `task test:frontend` (vitest).
 
 ## Coding Conventions
 

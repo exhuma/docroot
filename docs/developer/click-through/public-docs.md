@@ -66,10 +66,12 @@ Repeat the upload with `-H "Authorization: Bearer $CAROL"`.
 **Expect:** `403`, and no version `1.1.0` appears in the UI.
 :::
 
-:::{step} Only writers see write controls
+:::{step} Only writers can use write controls
 Log in as carol and open `Public Docs` → `Demo`.
 
-**Expect:** no **Create**, **Upload**, manage-refs or
-manage-access controls.
+**Expect:** **Upload** and the manage-refs buttons are disabled;
+hovering one says it needs write permission.  On the namespace
+list, the manage-access (shield) button of `Public Docs` is
+disabled and says it needs admin permission.
 :::
 ::::
