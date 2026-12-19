@@ -1,7 +1,11 @@
 # Sphinx configuration for Docroot documentation.
 
+import sys
 import tomllib
 from pathlib import Path
+
+# Local extensions, kept self-contained so they can become packages.
+sys.path.insert(0, str(Path(__file__).parent / "_ext"))
 
 with open(
     Path(__file__).parent.parent / "apps" / "backend" / "pyproject.toml",
@@ -21,6 +25,7 @@ extensions = [
     "sphinx.ext.autosectionlabel",
     "sphinx.ext.intersphinx",
     "sphinx_autodoc_typehints",
+    "sphinx_runbook",
 ]
 
 autosectionlabel_prefix_document = True

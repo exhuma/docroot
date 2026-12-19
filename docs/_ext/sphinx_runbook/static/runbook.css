@@ -1,0 +1,85 @@
+/* Runbook steps: tick boxes, collapsing and a sticky progress bar.
+   Colours come from the theme's text and border colours so the
+   component follows light and dark mode. */
+
+.runbook {
+  margin: 1.5rem 0;
+}
+
+.runbook-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.5rem 0;
+  background: var(--color-background-primary, Canvas);
+  border-bottom: 1px solid var(--color-background-border, currentColor);
+}
+
+.runbook-bar progress {
+  flex: 1;
+  height: 0.6rem;
+}
+
+.runbook-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.runbook-reset {
+  font: inherit;
+  padding: 0.15rem 0.6rem;
+  cursor: pointer;
+}
+
+.runbook-step {
+  margin: 0.5rem 0;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--color-background-border, currentColor);
+  border-radius: 0.25rem;
+}
+
+.runbook-step > summary {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.35rem 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.runbook-done > summary {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
+/* Tick boxes appear only once the script has wired the runbook. */
+.runbook-tick {
+  display: none;
+}
+
+.runbook-ready .runbook-tick {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  padding: 0;
+  border: 2px solid currentColor;
+  border-radius: 0.2rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.runbook-tick[aria-checked='true']::after {
+  content: '✓';
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.runbook-complete .runbook-bar {
+  font-weight: 600;
+}

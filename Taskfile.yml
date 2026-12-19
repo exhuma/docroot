@@ -125,10 +125,17 @@ tasks:
     cmds:
       - uv run pytest
 
+  test:docs:
+    desc: Run the tests of the local Sphinx extensions
+    cmds:
+      - uv run --project apps/backend --extra docs --extra dev
+          pytest -p no:cacheprovider docs/_ext
+
   test:
     desc: Run all tests
     deps:
       - test:backend
+      - test:docs
 
   format:python:
     desc: Auto-format Python code with ruff
