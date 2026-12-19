@@ -137,9 +137,7 @@ async function onAssign() {
   try {
     await api.setRef(props.namespace, props.project, name, props.version, props.token)
     emit('updated')
-    await loadRefs()
-    newRefName.value = ''
-    selectedExisting.value = null
+    emit('update:modelValue', false)
   } catch (error_) {
     errorMsg.value = (error_ as Error).message
   } finally {
