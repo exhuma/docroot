@@ -8,7 +8,10 @@ one.  The traversal rows check that nginx authorizes the namespace
 it serves, not the first segment of the raw request path.  The last
 row uploads to the public namespace with a version name that climbs
 into the private one; the API must reject it, or the new ref would
-serve private docs under the public ACL.
+serve private docs under the public ACL.  The cache rows check that
+private docs are sent with ``Cache-Control: private, no-cache``, so
+a browser asks again after logout instead of showing a cached page,
+and that public docs are sent without it.
 
 Usage::
 
@@ -33,6 +36,7 @@ import zipfile
 from urllib.parse import urlsplit
 
 PROJECT = "proj"
+PRIVATE_CACHE_CONTROL = "private, no-cache"
 
 
 def _request(
@@ -41,15 +45,16 @@ def _request(
     path: str,
     headers: dict[str, str] | None = None,
     body: bytes | None = None,
-) -> int:
-    """Send one request with *path* verbatim and return its status.
+) -> tuple[int, str]:
+    """Send one request with *path* verbatim.
 
     :param base_url: Stack origin, e.g. ``http://localhost``.
     :param method: HTTP method.
     :param path: Raw request target, sent without normalisation.
     :param headers: Extra request headers.
     :param body: Request body.
-    :returns: HTTP status code.
+    :returns: HTTP status code and ``Cache-Control`` header value,
+        empty when the header is absent.
     """
     parts = urlsplit(base_url)
     connection_class = (
@@ -62,7 +67,7 @@ def _request(
         connection.request(method, path, body=body, headers=headers or {})
         response = connection.getresponse()
         response.read()
-        return response.status
+        return response.status, response.getheader("Cache-Control", "")
     finally:
         connection.close()
 
@@ -117,11 +122,11 @@ def _seed(base_url: str, token: str, namespace: str, public: bool) -> None:
     ]
     for method, path, payload in steps:
         data = payload.encode()
-        status = _request(base_url, method, path, json_headers, data)
+        status, _ = _request(base_url, method, path, json_headers, data)
         if status not in (201, 204):
             sys.exit(f"Seeding failed: {method} {path} -> {status}")
     upload = f"/api/namespaces/{namespace}/projects/{PROJECT}/upload"
-    status = _request(
+    status, _ = _request(
         base_url, "POST", upload, {**auth, "Content-Type": content_type}, body
     )
     if status not in (201, 409):
@@ -170,6 +175,22 @@ def _rows(public: str, private: str) -> list[tuple[str, bool, int]]:
     return rows
 
 
+def _cache_rows(public: str, private: str) -> list[tuple[str, bool, str]]:
+    """Return the cache rows as ``(path, with_cookie, expected)``.
+
+    *expected* is the ``Cache-Control`` value; empty means absent.
+
+    :param public: Slug of the publicly readable namespace.
+    :param private: Slug of the private namespace.
+    :returns: Cache rows.
+    """
+    rows = []
+    for suffix in ("1.0/en/", "ref/latest/en/asset.txt", "docs/latest/en"):
+        rows.append((f"/{public}/{PROJECT}/{suffix}", False, ""))
+        rows.append((f"/{private}/{PROJECT}/{suffix}", True, PRIVATE_CACHE_CONTROL))
+    return rows
+
+
 def _plant_ref(base_url: str, token: str, public: str, private: str) -> int:
     """Try to upload a ref in *public* that points into *private*.
 
@@ -183,20 +204,20 @@ def _plant_ref(base_url: str, token: str, public: str, private: str) -> int:
     body, content_type = _upload_body(version, "zz", "planted")
     headers = {"Authorization": f"Bearer {token}", "Content-Type": content_type}
     path = f"/api/namespaces/{public}/projects/{PROJECT}/upload"
-    return _request(base_url, "POST", path, headers, body)
+    return _request(base_url, "POST", path, headers, body)[0]
 
 
-def _report(expected: int, actual: int, who: str, what: str) -> int:
+def _report(expected: int | str, actual: int | str, who: str, what: str) -> int:
     """Print one matrix row and return 1 if it failed, else 0.
 
-    :param expected: Expected status code.
-    :param actual: Observed status code.
+    :param expected: Expected status code or header value.
+    :param actual: Observed status code or header value.
     :param who: Credentials used for the request.
     :param what: Request description, usually its path.
     :returns: Failure count of this row.
     """
     verdict = "ok" if actual == expected else "FAIL"
-    print(f"{verdict:4} {expected} {actual} {who:6} {what}")
+    print(f"{verdict:4} {expected or '-'} {actual or '-'} {who:6} {what}")
     return int(actual != expected)
 
 
@@ -216,9 +237,15 @@ def main() -> None:
     cookie = {"Cookie": f"session={args.token}"}
     for path, with_cookie, expected in _rows(public, private):
         headers = cookie if with_cookie else {}
-        actual = _request(args.base_url, "GET", path, headers)
+        actual, _ = _request(args.base_url, "GET", path, headers)
         who = "cookie" if with_cookie else "anon"
         failures += _report(expected, actual, who, path)
+    for path, with_cookie, expected_cache in _cache_rows(public, private):
+        headers = cookie if with_cookie else {}
+        status, cache = _request(args.base_url, "GET", path, headers)
+        who = "cookie" if with_cookie else "anon"
+        what = f"Cache-Control ({status}) {path}"
+        failures += _report(expected_cache, cache, who, what)
     actual = _plant_ref(args.base_url, args.token, public, private)
     failures += _report(400, actual, "bearer", "upload: ref into private")
     print(f"{failures} failure(s)")

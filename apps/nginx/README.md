@@ -6,6 +6,9 @@ Responsibilities:
 
 - Static documentation served from `/data` under
   `/{namespace}/{project}/{version}/{locale}/`
+- `Cache-Control: private, no-cache` on the docs of private
+  namespaces, as decided by the auth gate (see
+  `docs/developer/security.md`)
 - Upload endpoint rate limiting (5 requests/minute per IP)
 - Max body size enforcement (512 MB)
 - Reverse proxy to FastAPI API at `http://api:8000`

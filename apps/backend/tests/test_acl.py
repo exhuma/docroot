@@ -203,3 +203,30 @@ def test_documented_example_fixture_is_valid(acl: AclCache, tmp_path: Path) -> N
 
     # Namespace is browsable without authentication.
     assert acl.can_browse(acl_data, [], subject="")
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ("[access]\npublic_read = true\n", True),
+        ("[access]\npublic_read = false\n", False),
+        ('creator = "user@example.com"\n', False),
+        ('access = "public"\n', False),
+    ],
+)
+def test_is_public_read(
+    acl: AclCache, tmp_path: Path, content: str, expected: bool
+) -> None:
+    """Ensure only an explicit ``public_read = true`` counts as public."""
+    ns_dir = tmp_path / "ns"
+    ns_dir.mkdir()
+    _write_toml(ns_dir / "namespace.toml", content)
+
+    assert acl.is_public_read(acl.get(ns_dir)) is expected
+
+
+def test_is_public_read_false_without_namespace_toml(
+    acl: AclCache, tmp_path: Path
+) -> None:
+    """Ensure a namespace without ``namespace.toml`` is not public."""
+    assert acl.is_public_read(acl.get(tmp_path)) is False

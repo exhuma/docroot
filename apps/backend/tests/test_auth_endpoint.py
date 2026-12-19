@@ -328,3 +328,57 @@ def test_authorization_header_takes_priority_over_session_cookie(
         cookies={"session": "some.cookie.value"},
     )
     assert response.status_code == 401
+
+
+def test_public_namespace_sends_no_cache_policy(tmp_path: Path) -> None:
+    """Ensure a public namespace leaves caching to the browser default.
+
+    nginx forwards ``X-Docroot-Cache-Control`` as ``Cache-Control``;
+    without it, public docs keep their normal caching.
+    """
+    client, storage = _make_client(tmp_path)
+    storage.create_namespace("pubns", public_read=True)
+    _write_ns_toml(
+        storage.namespace_dir("pubns"),
+        "[access]\npublic_read = true\n",
+    )
+
+    response = client.get(
+        "/api/auth",
+        headers={"X-Original-URI": "/pubns/proj/ref/latest/en/"},
+    )
+
+    assert response.status_code == 200
+    assert "X-Docroot-Cache-Control" not in response.headers
+
+
+def test_private_namespace_sends_private_no_cache(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensure a granted private read asks nginx to forbid cache reuse.
+
+    With ``private, no-cache`` the browser revalidates every page,
+    so after logout the gate answers 401 instead of the browser
+    showing a cached copy.
+    """
+    from app import auth as auth_mod
+    from app.auth import AuthContext
+
+    client, storage = _make_client(tmp_path)
+    storage.create_namespace("privns", public_read=False)
+    _write_ns_toml(
+        storage.namespace_dir("privns"),
+        'creator = "user@example.com"\n[access]\npublic_read = false\n',
+    )
+    context = AuthContext(subject="user@example.com", roles=[], raw_token="valid.jwt")
+    monkeypatch.setattr(auth_mod, "validate_token", lambda token, settings: context)
+
+    response = client.get(
+        "/api/auth",
+        headers={"X-Original-URI": "/privns/proj/ref/latest/en/"},
+        cookies={"session": "valid.jwt"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["X-Docroot-Cache-Control"] == ("private, no-cache")
