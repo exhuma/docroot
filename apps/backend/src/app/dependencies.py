@@ -5,6 +5,7 @@ route modules stay thin and avoid repeating the same logic.
 """
 
 from functools import lru_cache
+from typing import NoReturn
 
 from fastapi import HTTPException
 
@@ -150,6 +151,50 @@ def require_browse(
         )
 
 
+def _require_authenticated(
+    namespace: str,
+    auth: AuthContext | None,
+    action: str,
+) -> AuthContext:
+    """Assert that the request is authenticated.
+
+    :param namespace: Namespace name, for the log.
+    :param auth: Optional authenticated principal.
+    :param action: What was attempted, for the log.
+    :returns: The authenticated principal.
+    :raises HTTPException: 401 if unauthenticated.
+    """
+    if auth is None:
+        _log.warning(
+            "%s denied on namespace '%s': unauthenticated",
+            action,
+            namespace,
+        )
+        raise HTTPException(
+            status_code=401,
+            detail=unauthenticated_detail(),
+        )
+    return auth
+
+
+def _forbid(namespace: str, auth: AuthContext, action: str) -> NoReturn:
+    """Log a denied action and raise 403.
+
+    :param namespace: Namespace name, for the log.
+    :param auth: Authenticated principal.
+    :param action: What was attempted, for the log.
+    :raises HTTPException: Always 403.
+    """
+    _log.warning(
+        "%s denied on namespace '%s': sub=%s roles=%s",
+        action,
+        namespace,
+        auth.subject,
+        auth.roles,
+    )
+    raise HTTPException(status_code=403, detail="Access denied")
+
+
 def require_write(
     namespace: str,
     storage: FilesystemStorage,
@@ -165,25 +210,28 @@ def require_write(
     :raises HTTPException: 401 if unauthenticated;
         403 if authenticated but access denied.
     """
-    if auth is None:
-        _log.warning(
-            "Write denied on namespace '%s': unauthenticated",
-            namespace,
-        )
-        raise HTTPException(
-            status_code=401,
-            detail=unauthenticated_detail(),
-        )
-    ns_dir = storage.namespace_dir(namespace)
-    acl_data = acl.get(ns_dir)
+    auth = _require_authenticated(namespace, auth, "Write")
+    acl_data = acl.get(storage.namespace_dir(namespace))
     if not acl.can_write(acl_data, auth.roles, auth.subject):
-        _log.warning(
-            "Write denied on namespace '%s': sub=%s roles=%s",
-            namespace,
-            auth.subject,
-            auth.roles,
-        )
-        raise HTTPException(
-            status_code=403,
-            detail="Access denied",
-        )
+        _forbid(namespace, auth, "Write")
+
+
+def require_admin(
+    namespace: str,
+    storage: FilesystemStorage,
+    acl: AclCache,
+    auth: AuthContext | None,
+) -> None:
+    """Assert that the caller may administer *namespace*.
+
+    :param namespace: Namespace name.
+    :param storage: Storage instance.
+    :param acl: ACL cache instance.
+    :param auth: Optional authenticated principal.
+    :raises HTTPException: 401 if unauthenticated;
+        403 if authenticated but not an administrator.
+    """
+    auth = _require_authenticated(namespace, auth, "Admin")
+    acl_data = acl.get(storage.namespace_dir(namespace))
+    if not acl.can_admin(acl_data, auth.roles, auth.subject):
+        _forbid(namespace, auth, "Admin")

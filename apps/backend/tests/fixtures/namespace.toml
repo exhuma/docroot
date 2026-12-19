@@ -19,12 +19,22 @@ public_read = false
 # users, without granting access to the documentation content.
 browsable = true
 
+# admin: manage roles, public flags and ownership; implies read and
+# write.  write alone covers projects, uploads, versions and refs.
+[[access.roles]]
+role = "docroot-maintainer"
+read = true
+write = true
+admin = true
+
 [[access.roles]]
 role = "docroot-editor"
 read = true
 write = true
+admin = false
 
 [[access.roles]]
 role = "docroot-reader"
 read = true
 write = false
+admin = false

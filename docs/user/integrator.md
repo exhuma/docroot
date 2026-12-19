@@ -140,7 +140,8 @@ updated or deleted.
 
 ACL roles can be managed via the API or through the
 **Manage Access** button (shield icon) on each namespace
-in the UI.  Write access to the namespace is required.
+in the UI.  This needs admin permission on the namespace: write
+permission, which a CI publisher needs, does not include it.
 
 ```bash
 # Read current ACL
@@ -151,7 +152,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 curl -X PUT \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"read": true, "write": true}' \
+  -d '{"role": "my-role", "read": true, "write": true}' \
   https://docroot.example.com/api/namespaces/myns/acl/roles/my-role
 
 # Revoke a role
@@ -174,10 +175,11 @@ when the backend is running.
 | `GET` | `/api/namespaces` | List visible namespaces |
 | `POST` | `/api/namespaces` | Create a namespace |
 | `DELETE` | `/api/namespaces/{ns}` | Delete (creator only) |
-| `GET` | `/api/namespaces/{ns}/acl` | Read ACL |
-| `PUT` | `/api/namespaces/{ns}/acl/roles/{role}` | Add/update role |
-| `DELETE` | `/api/namespaces/{ns}/acl/roles/{role}` | Remove role |
-| `PATCH` | `/api/namespaces/{ns}/owner` | Transfer ownership |
+| `GET` | `/api/namespaces/{ns}/permissions` | Caller's permissions |
+| `GET` | `/api/namespaces/{ns}/acl` | Read ACL (admin) |
+| `PUT` | `/api/namespaces/{ns}/acl/roles/{role}` | Add/update role (admin) |
+| `DELETE` | `/api/namespaces/{ns}/acl/roles/{role}` | Remove role (admin) |
+| `PATCH` | `/api/namespaces/{ns}/owner` | Take ownership (admin) |
 | `GET` | `/api/namespaces/{ns}/projects` | List projects |
 | `POST` | `/api/namespaces/{ns}/projects` | Create a project |
 | `GET` | `/api/namespaces/{ns}/projects/{p}/versions` | List versions |

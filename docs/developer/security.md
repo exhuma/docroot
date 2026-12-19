@@ -67,6 +67,8 @@ answer 401 as without a token.  Where a login is required the
 - Namespace ACL in `namespace.toml` controls read/write authorization.
 - `public_read=true` allows unauthenticated reads only.
 - All writes require valid JWT and ACL write permission.
+- Changing roles, public flags or ownership requires ACL admin
+  permission, which write does not include.
 
 ## Upload Security
 

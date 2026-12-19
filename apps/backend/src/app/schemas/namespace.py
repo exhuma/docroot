@@ -9,6 +9,7 @@ class AclRoleIn(BaseModel):
     :param role: Role name as it appears in the JWT.
     :param read: Whether this role grants read access.
     :param write: Whether this role grants write access.
+    :param admin: Whether this role may manage access rules.
     """
 
     role: str = Field(description="Role name as it appears in the JWT.")
@@ -20,6 +21,13 @@ class AclRoleIn(BaseModel):
         default=False,
         description="Grant write access to this role.",
     )
+    admin: bool = Field(
+        default=False,
+        description=(
+            "Let this role manage the namespace's access rules and "
+            "ownership.  Implies read and write."
+        ),
+    )
 
 
 class AclRoleOut(BaseModel):
@@ -28,11 +36,26 @@ class AclRoleOut(BaseModel):
     :param role: Role name as stored in the ACL.
     :param read: Whether this role grants read access.
     :param write: Whether this role grants write access.
+    :param admin: Whether this role may manage access rules.
     """
 
     role: str
     read: bool = False
     write: bool = False
+    admin: bool = False
+
+
+class PermissionsOut(BaseModel):
+    """What the caller may do in a namespace.
+
+    :param read: Read the documentation.
+    :param write: Create projects, upload, manage versions and refs.
+    :param admin: Manage roles, public flags and ownership.
+    """
+
+    read: bool = False
+    write: bool = False
+    admin: bool = False
 
 
 class AclFlagsIn(BaseModel):
@@ -129,6 +152,7 @@ class NamespaceOut(BaseModel):
     :param creator_display_name: Human-readable name for the
         creator.  Stored as a weak-reference at creation or
         ownership transfer time; may be out of sync with the IDP.
+    :param permissions: What the caller may do here.
     """
 
     name: str
@@ -138,3 +162,4 @@ class NamespaceOut(BaseModel):
     versioning: str = ""
     creator: str = ""
     creator_display_name: str = ""
+    permissions: PermissionsOut = Field(default_factory=PermissionsOut)

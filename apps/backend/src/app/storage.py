@@ -160,7 +160,8 @@ def _write_namespace_toml(
     :param path: Destination path.
     :param creator: Subject of the user who created the namespace.
     :param public_read: Whether the namespace is publicly readable.
-    :param roles: List of role dicts with 'role', 'read', 'write'.
+    :param roles: List of role dicts with 'role', 'read', 'write'
+        and 'admin'.
     :param versioning: Optional versioning scheme name or regex.
     :param browsable: Whether unauthenticated callers may list
         this namespace and its contents without gaining doc access.
@@ -187,6 +188,7 @@ def _write_namespace_toml(
             t.add("role", str(role_entry.get("role", "")))
             t.add("read", bool(role_entry.get("read", False)))
             t.add("write", bool(role_entry.get("write", False)))
+            t.add("admin", bool(role_entry.get("admin", False)))
             roles_aot.append(t)
         access.add("roles", roles_aot)
     doc.add("access", access)
@@ -384,7 +386,8 @@ class FilesystemStorage:
         Names are unique: creating the directory is the claim, so of
         two concurrent requests for one name exactly one succeeds.
         The creator is stored in namespace.toml and automatically
-        granted write access (in addition to any supplied roles).
+        granted read, write and admin (in addition to any supplied
+        roles).
         The ``creator_display_name`` is stored as a weak-reference
         for display purposes; the IDP always has precedence.
 
@@ -1088,16 +1091,18 @@ class FilesystemStorage:
         role: str,
         read: bool,
         write: bool,
+        admin: bool = False,
     ) -> None:
         """Add or update a role entry in the namespace ACL.
 
         If a role with the given name already exists, updates its
-        read/write flags. Otherwise appends a new entry.
+        flags. Otherwise appends a new entry.
 
         :param namespace: Namespace name.
         :param role: Role string to add or update.
         :param read: Whether to grant read access.
         :param write: Whether to grant write access.
+        :param admin: Whether to grant administration.
         :raises NamespaceNotFound: If the namespace does not exist.
         """
         ns_dir = self._namespace_dir(namespace)
@@ -1120,7 +1125,7 @@ class FilesystemStorage:
             if entry.get("role") == role:
                 continue
             roles.append(dict(entry))
-        roles.append({"role": role, "read": read, "write": write})
+        roles.append({"role": role, "read": read, "write": write, "admin": admin})
         _write_namespace_toml(
             ns_dir / "namespace.toml",
             creator=creator,

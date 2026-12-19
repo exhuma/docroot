@@ -374,6 +374,7 @@ public_read = true|false
 role = "<role>"
 read = true|false
 write = true|false
+admin = true|false
 ```
 
 Rules:
@@ -381,6 +382,13 @@ Rules:
 * If `public_read=true`, no token required for read.
 * Write always requires valid JWT.
 * If role matches and write=true → upload allowed.
+* Write covers content: creating and deleting projects, uploads,
+  deleting versions, setting and deleting refs.
+* Admin covers access: reading and changing roles, the
+  `public_read` and `browsable` flags, and taking ownership.  It
+  implies read and write.  Write alone never grants admin.
+* The creator has read, write and admin; only the creator may
+  delete the namespace.
 * Role matching is exact string match.
 
 ACL must be:
@@ -476,6 +484,10 @@ Behavior:
 * Refs clearly labeled on the versions they point to
 * Builds shown by their key and upload time, with their refs
 * Upload button visible only if write permission
+* Access management visible only if admin permission
+* The UI learns the caller's permissions from the API
+  (`GET /api/namespaces/{namespace}/permissions` and the namespace
+  list), never from the token alone
 * Upload requires explicit locale (2-letter standard)
 * Docs rendered in iframe pointing to locale-aware static path
 * If selected locale is missing, UI must gently inform the user and apply fallback order: requested locale -> `en` -> any available locale -> 404

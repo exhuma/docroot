@@ -192,10 +192,15 @@ def test_documented_example_fixture_is_valid(acl: AclCache, tmp_path: Path) -> N
     # Creator always has full access.
     assert acl.can_read(acl_data, [], subject="alice@example.com")
     assert acl.can_write(acl_data, [], subject="alice@example.com")
+    assert acl.can_admin(acl_data, [], subject="alice@example.com")
 
-    # Role-based editor access.
+    # Role-based maintainer access: everything.
+    assert acl.can_admin(acl_data, ["docroot-maintainer"], subject="dan")
+
+    # Role-based editor access: content, not access rules.
     assert acl.can_read(acl_data, ["docroot-editor"], subject="bob@example.com")
     assert acl.can_write(acl_data, ["docroot-editor"], subject="bob@example.com")
+    assert not acl.can_admin(acl_data, ["docroot-editor"], subject="bob")
 
     # Role-based reader access: read yes, write no.
     assert acl.can_read(acl_data, ["docroot-reader"], subject="carol@example.com")

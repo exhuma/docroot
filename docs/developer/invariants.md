@@ -45,6 +45,8 @@ These rules are mandatory and derive from `contract.md`.
 
 - Authentication is stateless JWT validation via JWKS.
 - Write operations require valid JWT and namespace ACL write permission.
+- ACL changes and ownership transfer require namespace ACL admin
+  permission; write never implies admin.
 - Public read behavior is controlled only by namespace ACL.
 - Upload ZIP validation must reject traversal and symlink entries.
 - Upload validation must enforce extracted size and file-count limits.

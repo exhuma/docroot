@@ -342,7 +342,15 @@ through the ACL API described below.
 | `versioning` | Sort scheme: `semver`, `calver`, `pep440`, or a custom regex. |
 | `public_read` | Allow unauthenticated read access to docs. |
 | `browsable` | Allow unauthenticated callers to list the namespace and its projects/versions without granting doc access (default `true`). |
-| Role `read` / `write` | Grant read or write access to users holding that role from the JWT. Matching is **case-insensitive**. |
+| Role `read` / `write` / `admin` | Grant access to users holding that role from the JWT. Matching is **case-insensitive**. |
+
+Permissions:
+
+- **read**: read the docs.
+- **write**: create and delete projects, upload, delete
+  versions, set and delete refs.  Give a CI publisher write.
+- **admin**: change roles, `public_read`, `browsable` and the
+  owner.  Implies read and write.  The creator always has admin.
 
 Docs of a namespace without `public_read` are sent with
 `Cache-Control: private, no-cache`: browsers check with Docroot
@@ -364,11 +372,11 @@ reference; see the *Data Layout* section for the storage path.
 
 ### ACL API
 
-All ACL mutations require a valid JWT with write access to
-the namespace.
+Reading and changing the ACL requires admin permission on the
+namespace.
 
 ```bash
-# Read the current ACL (write access required)
+# Read the current ACL
 curl -H "Authorization: Bearer $TOKEN" \
   https://docroot.example.com/api/namespaces/myns/acl
 
@@ -376,7 +384,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 curl -X PUT \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"read": true, "write": true}' \
+  -d '{"role": "docroot-editor", "read": true, "write": true}' \
   https://docroot.example.com/api/namespaces/myns/acl/roles/docroot-editor
 
 # Revoke a role
@@ -386,14 +394,15 @@ curl -X DELETE \
 ```
 
 The **Manage Access** button (shield icon) in the UI provides
-a graphical alternative: it shows a table of the current
-user's JWT roles with toggles for read/write permissions.
+a graphical alternative for administrators: it shows a table of
+the current user's JWT roles with toggles for read, write and
+admin.
 
 ### Ownership transfer
 
 The `creator` field controls who may delete the namespace.
 If the original creator is no longer available, any user with
-write access can claim ownership:
+admin permission can claim ownership:
 
 ```bash
 curl -X PATCH \
