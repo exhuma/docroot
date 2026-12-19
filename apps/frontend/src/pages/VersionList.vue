@@ -4,7 +4,7 @@
     <v-btn icon="mdi-arrow-left" :to="`/${namespace}`" />
     <v-toolbar-title> {{ namespace }}/{{ project }} — {{ t('versions') }} </v-toolbar-title>
     <v-spacer />
-    <v-btn v-if="isAuthenticated()" prepend-icon="mdi-upload" @click="uploadDialog = true">
+    <v-btn v-if="permissions.write" prepend-icon="mdi-upload" @click="uploadDialog = true">
       {{ t('upload') }}
     </v-btn>
     <AuthBar />
@@ -57,7 +57,7 @@
       <template #item.actions="{ item }">
         <div class="d-flex justify-end">
           <v-btn
-            v-if="isAuthenticated()"
+            v-if="permissions.write"
             density="compact"
             icon="mdi-tag-multiple"
             size="small"
@@ -93,11 +93,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { api, type VersionInfo } from '@/api'
-import { isAuthenticated, token } from '@/auth'
+import { api, NO_PERMISSIONS, type Permissions, type VersionInfo } from '@/api'
+import { token } from '@/auth'
 import AuthBar from '@/components/AuthBar.vue'
 import RefManageDialog from '@/components/RefManageDialog.vue'
 import UploadDialog from '@/components/UploadDialog.vue'
@@ -108,6 +108,7 @@ const namespace = route.params.namespace as string
 const project = route.params.project as string
 
 const versions = ref<VersionInfo[]>([])
+const permissions = ref<Permissions>(NO_PERMISSIONS)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const uploadDialog = ref(false)
@@ -125,7 +126,10 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    versions.value = await api.listVersions(namespace, project, token.value)
+    ;[versions.value, permissions.value] = await Promise.all([
+      api.listVersions(namespace, project, token.value),
+      api.getPermissions(namespace, token.value),
+    ])
   } catch (error_) {
     error.value = (error_ as Error).message
   } finally {
@@ -156,4 +160,6 @@ function docsName(item: VersionInfo): string {
 }
 
 onMounted(load)
+// Logging in or out changes what the caller may do here.
+watch(token, load)
 </script>

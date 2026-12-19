@@ -125,6 +125,7 @@ const messages = {
     aclRoleName: 'Role',
     aclCanRead: 'Can read',
     aclCanWrite: 'Can write',
+    aclCanAdmin: 'Can manage access',
     aclPublicReadHint:
       'Allow anyone to read documentation in this' + ' namespace without logging in.',
     aclBrowsableHint:
@@ -331,6 +332,7 @@ const messages = {
     aclRoleName: 'Rôle',
     aclCanRead: 'Peut lire',
     aclCanWrite: 'Peut écrire',
+    aclCanAdmin: 'Peut gérer les accès',
     aclPublicReadHint:
       'Autoriser tout le monde à lire la documentation' +
       ' de cet espace de noms sans se connecter.',
@@ -536,6 +538,7 @@ const messages = {
     aclRoleName: 'Rolle',
     aclCanRead: 'Kann lesen',
     aclCanWrite: 'Kann schreiben',
+    aclCanAdmin: 'Kann Zugriff verwalten',
     aclPublicReadHint:
       'Erlaubt jedem, die Dokumentation in diesem' + ' Namensraum ohne Anmeldung zu lesen.',
     aclBrowsableHint:

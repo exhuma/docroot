@@ -26,7 +26,7 @@
     <v-empty-state v-else-if="!loading" :title="t('noProjects')" />
 
     <v-btn
-      v-if="isAuthenticated()"
+      v-if="permissions.write"
       class="mt-4"
       color="primary"
       prepend-icon="mdi-plus"
@@ -71,11 +71,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { api, type Project } from '@/api'
-import { isAuthenticated, token } from '@/auth'
+import { api, NO_PERMISSIONS, type Permissions, type Project } from '@/api'
+import { token } from '@/auth'
 import AuthBar from '@/components/AuthBar.vue'
 
 const { t } = useI18n()
@@ -83,6 +83,7 @@ const route = useRoute()
 const namespace = route.params.namespace as string
 
 const projects = ref<Project[]>([])
+const permissions = ref<Permissions>(NO_PERMISSIONS)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const createDialog = ref(false)
@@ -102,7 +103,10 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    projects.value = await api.listProjects(namespace, token.value)
+    ;[projects.value, permissions.value] = await Promise.all([
+      api.listProjects(namespace, token.value),
+      api.getPermissions(namespace, token.value),
+    ])
   } catch (error_) {
     error.value = (error_ as Error).message
   } finally {
@@ -136,4 +140,6 @@ async function onCreate() {
 }
 
 onMounted(load)
+// Logging in or out changes what the caller may do here.
+watch(token, load)
 </script>

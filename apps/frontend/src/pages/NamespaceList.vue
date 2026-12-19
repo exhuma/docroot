@@ -51,7 +51,7 @@
             {{ t('browsable') }}
           </v-chip>
           <v-btn
-            v-if="isAuthenticated()"
+            v-if="ns.permissions.admin"
             class="mr-1"
             density="compact"
             icon="mdi-shield-account"
@@ -61,7 +61,7 @@
             @click.prevent="openAcl(ns.name)"
           />
           <v-btn
-            v-if="isAuthenticated() && ns.creator !== currentSub"
+            v-if="ns.permissions.admin && ns.creator !== currentSub"
             density="compact"
             size="small"
             variant="text"
