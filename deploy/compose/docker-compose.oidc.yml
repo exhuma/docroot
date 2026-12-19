@@ -1,0 +1,52 @@
+# Development-only Compose override: Keycloak OIDC login.
+#
+# Adds a pre-configured Keycloak with the realm from
+# deploy/dev/keycloak-realm.json. The browser reaches Keycloak at
+# http://localhost:8080; the API container fetches signing keys
+# from http://keycloak:8080 on the Compose network. Keycloak's
+# fixed hostname keeps the token issuer the same on both paths.
+#
+# DO NOT USE THIS FILE IN PRODUCTION.
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.5
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://localhost:8080
+      KC_HTTP_PORT: "8080"
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ../../deploy/dev/keycloak-realm.json:/opt/keycloak/data/import/docroot-realm.json:ro
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/localhost/8080 &&
+          printf 'GET /realms/docroot HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 &&
+          grep -q '"realm":"docroot"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  api:
+    environment:
+      DOCROOT_API_OAUTH_JWKS_URL: >-
+        http://keycloak:8080/realms/docroot/protocol/openid-connect/certs
+      DOCROOT_API_OAUTH_AUDIENCE: docroot-api
+      DOCROOT_API_OAUTH_ISSUER: http://localhost:8080/realms/docroot
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  nginx:
+    environment:
+      DOCROOT_WEB_OIDC_ISSUER: http://localhost:8080/realms/docroot
+      DOCROOT_WEB_OIDC_CLIENT_ID: docroot-ui

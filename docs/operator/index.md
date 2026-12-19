@@ -434,35 +434,45 @@ git clone https://github.com/exhuma/docroot.git
 cd docroot
 ```
 
-Then generate a test token:
-
-```bash
-task gen-token -- --sub alice --roles editor
-```
-
 See `README.md` and `Taskfile.yml` for the full local dev
-workflow.
+workflow.  Two local stacks are available.  Both serve the UI at
+`http://localhost` and are stopped with `task stack-down`, which
+keeps the data volume (`task stack-down -- -v` removes it).
 
-### Local Keycloak overlay
+> **For local development only. Do not expose to the internet.**
+
+### Without an identity provider (default)
 
 ```bash
-docker compose \
-  -f deploy/compose/docker-compose.yml \
-  -f deploy/compose/docker-compose.dev.yml \
-  up
+task stack-up
 ```
 
-Both the browser and the API container reach Keycloak at
-`http://keycloak.127.0.0.1.nip.io:8080`.
+The API trusts the committed development key in `deploy/dev/`.
+Generate a token and paste it into the UI with **Set token**:
 
-Pre-loaded accounts:
+```bash
+task gen-token -- --as alice    # docroot-editor
+task gen-token -- --as bob      # docroot-reader
+```
+
+`--sub`, `--roles`, `--client` and `--client-roles` shape the
+token further; `--shape` selects the identity provider whose claim
+layout it imitates (currently `keycloak`).  Run
+`task gen-token -- --help` for all options.
+
+### With Keycloak (OIDC login flow)
+
+```bash
+task stack-up:oidc
+```
+
+Starts a pre-configured Keycloak at `http://localhost:8080`; the UI
+shows the OIDC login button.  Use this to test the login redirect
+and token renewal.
 
 | Username | Password | Role |
 |---|---|---|
 | `alice` | `alice` | `docroot-editor` |
 | `bob` | `bob` | `docroot-reader` |
 
-Admin: `http://keycloak.127.0.0.1.nip.io:8080/admin`
-(admin / admin)
-
-> **For local development only. Do not expose to the internet.**
+Admin console: `http://localhost:8080/admin` (admin / admin)

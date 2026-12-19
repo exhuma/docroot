@@ -53,8 +53,7 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "redirectUris": [
-        "http://localhost/*",
-        "http://*.nip.io/*"
+        "http://localhost/*"
       ],
       "webOrigins": ["*"],
       "attributes": {

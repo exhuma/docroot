@@ -216,7 +216,9 @@ tasks:
           push the Docker images."
 
   stack-up:
-    desc: Bring a prod-similar stack up for local testing
+    desc: >
+      Bring a prod-similar stack up for local testing, without an
+      identity provider. Log in by pasting a `task gen-token` token.
     env:
       # Dummy metadata injected into the SPA build so the
       # GitHub link and commit badge render in local testing.
@@ -230,9 +232,28 @@ tasks:
         -f deploy/compose/docker-compose.dev.yml
         up --build
 
-  stack-down:
-    desc: Bring the prod-similar stack for local testing down
+  stack-up:oidc:
+    desc: >
+      Bring the prod-similar stack up with a local Keycloak for
+      testing the OIDC login flow (users alice/alice, bob/bob)
+    env:
+      VITE_GITHUB_REPO_URL: 'https://github.com/example/docroot'
+      VITE_APP_COMMIT: 'dev-local'
+      VITE_APP_BUILD_TIME:
+        sh: date -u +%Y-%m-%dT%H:%M:%SZ
     cmds:
       - docker compose
         -f deploy/compose/docker-compose.yml
-        -f deploy/compose/docker-compose.dev.yml down
+        -f deploy/compose/docker-compose.oidc.yml
+        up --build
+
+  stack-down:
+    desc: >
+      Bring the local test stack down (either variant). The data
+      volume is kept; add `-- -v` to remove it too.
+    cmds:
+      - docker compose
+        -f deploy/compose/docker-compose.yml
+        -f deploy/compose/docker-compose.dev.yml
+        -f deploy/compose/docker-compose.oidc.yml
+        down --remove-orphans {{.CLI_ARGS}}

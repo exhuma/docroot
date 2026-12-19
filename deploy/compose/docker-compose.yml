@@ -14,7 +14,6 @@ services:
       - DOCROOT_API_COOKIE_SECURE=${DOCROOT_API_COOKIE_SECURE:-false}
     volumes:
       - data:/data
-      - ../dev/jwks.json:/jwks.json:ro
     restart: unless-stopped
     healthcheck:
       test:

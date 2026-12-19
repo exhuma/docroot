@@ -1,22 +1,26 @@
 # Development Auth Files
 
-This directory contains a pre-generated RSA keypair for local
-development only. **Do not use these keys in production.**
+Files for local development only.  **Do not use these keys or
+this realm in production.**
 
 ## Files
 
 - `dev_key.pem` — RSA private key (signs development JWTs)
 - `jwks.json` — JWKS with the corresponding public key
   (used by the backend to verify tokens in dev)
+- `keycloak-realm.json` — realm imported by the Keycloak overlay
+  (`task stack-up:oidc`)
 
 ## Usage
 
-The Taskfile at the repository root provides a `gen-token` task
-that generates a signed JWT for local development. See
-`Taskfile.yml` for available tasks.
+`task stack-up` starts the stack without an identity provider; the
+API trusts `jwks.json`.  `task gen-token -- --as alice` prints a
+token signed with `dev_key.pem` to paste into the UI.  See the
+"Development Setup" section of the operator manual for both
+stacks.
 
-The backend reads the JWKS from a `file://` URL in dev mode:
+When running the backend outside Docker, point it at the key file:
 
 ```
-OAUTH_JWKS_URL=file:///absolute/path/to/deploy/dev/jwks.json
+DOCROOT_API_OAUTH_JWKS_URL=file:///absolute/path/to/deploy/dev/jwks.json
 ```
