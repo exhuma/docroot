@@ -50,9 +50,7 @@
           variant="outlined"
           @keydown.enter="onAssign"
         />
-        <v-alert v-if="errorMsg" class="mt-3" density="compact" type="error">
-          {{ errorMsg }}
-        </v-alert>
+        <MessageLine class="mt-3" :text="errorMsg" type="error" />
       </v-card-text>
       <v-card-actions>
         <v-spacer />
@@ -71,6 +69,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, type RefInfo } from '@/api'
+import MessageLine from '@/components/MessageLine.vue'
 
 const props = defineProps<{
   modelValue?: boolean

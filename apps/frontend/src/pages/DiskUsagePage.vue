@@ -14,10 +14,6 @@
   </v-app-bar>
 
   <v-container>
-    <v-alert v-if="error" class="mb-4" type="error">
-      {{ error }}
-    </v-alert>
-
     <v-alert
       v-if="!isAuthenticated()"
       class="mb-4"
@@ -28,7 +24,7 @@
       {{ t('diskUsageLoginRequired') }}
     </v-alert>
 
-    <template v-if="groups.length === 0 && !loading && !error">
+    <template v-if="groups.length === 0 && !loading && !failed">
       <v-alert density="compact" type="info" variant="tonal">
         {{ t('diskUsageNoData') }}
       </v-alert>
@@ -122,12 +118,15 @@ import { useI18n } from 'vue-i18n'
 import { api, type DiskUsageGroup } from '@/api'
 import { isAuthenticated, token } from '@/auth'
 import AuthBar from '@/components/AuthBar.vue'
+import { useStatus } from '@/status'
 
 const { t } = useI18n()
 
 const groups = ref<DiskUsageGroup[]>([])
 const loading = ref(false)
-const error = ref<string | null>(null)
+const status = useStatus()
+/** True when the last load failed; the status bar says why. */
+const failed = ref(false)
 
 /**
  * Format a byte count as a human-readable string.
@@ -163,11 +162,13 @@ async function load() {
     return
   }
   loading.value = true
-  error.value = null
+  failed.value = false
+  status.clear()
   try {
     groups.value = await api.getDiskUsage(token.value)
   } catch (error_) {
-    error.value = (error_ as Error).message
+    failed.value = true
+    status.showError((error_ as Error).message)
   } finally {
     loading.value = false
   }

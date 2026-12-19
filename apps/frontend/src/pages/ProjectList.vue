@@ -9,10 +9,6 @@
   </v-app-bar>
 
   <v-container>
-    <v-alert v-if="error" class="mb-4" type="error">
-      {{ error }}
-    </v-alert>
-
     <v-list v-if="projects.length > 0">
       <v-list-item
         v-for="proj in projects"
@@ -25,15 +21,11 @@
 
     <v-empty-state v-else-if="!loading" :title="t('noProjects')" />
 
-    <v-btn
-      v-if="permissions.write"
-      class="mt-4"
-      color="primary"
-      prepend-icon="mdi-plus"
-      @click="createDialog = true"
-    >
-      {{ t('create') }}
-    </v-btn>
+    <GatedAction v-slot="{ disabled }" :allowed="permissions.write" class="mt-4" :reason="t('needsWrite')">
+      <v-btn color="primary" :disabled="disabled" prepend-icon="mdi-plus" @click="createDialog = true">
+        {{ t('create') }}
+      </v-btn>
+    </GatedAction>
   </v-container>
 
   <v-dialog v-model="createDialog" max-width="500">
@@ -57,6 +49,7 @@
             persistent-hint
             variant="outlined"
           />
+          <MessageLine :text="createError" type="error" />
         </v-card-text>
         <v-card-actions>
           <v-spacer />
@@ -79,6 +72,9 @@ import { useRoute } from 'vue-router'
 import { api, NO_PERMISSIONS, type Permissions, type Project } from '@/api'
 import { token } from '@/auth'
 import AuthBar from '@/components/AuthBar.vue'
+import GatedAction from '@/components/GatedAction.vue'
+import MessageLine from '@/components/MessageLine.vue'
+import { useStatus } from '@/status'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -87,8 +83,10 @@ const namespace = route.params.namespace as string
 const projects = ref<Project[]>([])
 const permissions = ref<Permissions>(NO_PERMISSIONS)
 const loading = ref(false)
-const error = ref<string | null>(null)
+const status = useStatus()
 const createDialog = ref(false)
+/** Why the last create failed, shown in the dialog next to the input. */
+const createError = ref<string | null>(null)
 const newName = ref('')
 const newVersioningScheme = ref('')
 const newVersioningCustom = ref('')
@@ -103,14 +101,14 @@ const versioningOptions = computed(() => [
 
 async function load() {
   loading.value = true
-  error.value = null
+  status.clear()
   try {
     ;[projects.value, permissions.value] = await Promise.all([
       api.listProjects(namespace, token.value),
       api.getPermissions(namespace, token.value),
     ])
   } catch (error_) {
-    error.value = (error_ as Error).message
+    status.showError((error_ as Error).message)
   } finally {
     loading.value = false
   }
@@ -118,6 +116,7 @@ async function load() {
 
 function onCancelCreate() {
   createDialog.value = false
+  createError.value = null
   newName.value = ''
   newVersioningScheme.value = ''
   newVersioningCustom.value = ''
@@ -129,6 +128,7 @@ async function onCreate() {
     newVersioningScheme.value === '__custom__'
       ? newVersioningCustom.value
       : newVersioningScheme.value
+  createError.value = null
   try {
     await api.createProject(namespace, newName.value, token.value, versioning)
     createDialog.value = false
@@ -137,7 +137,7 @@ async function onCreate() {
     newVersioningCustom.value = ''
     await load()
   } catch (error_) {
-    error.value = (error_ as Error).message
+    createError.value = (error_ as Error).message
   }
 }
 

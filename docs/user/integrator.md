@@ -147,6 +147,7 @@ ACL roles can be managed via the API or through the
 **Manage Access** button (shield icon) on each namespace
 in the UI.  This needs admin permission on the namespace: write
 permission, which a CI publisher needs, does not include it.
+Without it the button is shown disabled, with the reason.
 
 ```bash
 # Read current ACL

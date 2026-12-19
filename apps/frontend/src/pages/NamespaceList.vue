@@ -24,10 +24,6 @@
   </v-app-bar>
 
   <v-container>
-    <v-alert v-if="error" class="mb-4" type="error">
-      {{ error }}
-    </v-alert>
-
     <v-list v-if="namespaces.length > 0">
       <v-list-item
         v-for="ns in namespaces"
@@ -50,25 +46,35 @@
           >
             {{ t('browsable') }}
           </v-chip>
-          <v-btn
-            v-if="ns.permissions.admin"
-            class="mr-1"
-            density="compact"
-            icon="mdi-shield-account"
-            size="small"
-            :title="t('manageAccess')"
-            variant="text"
-            @click.prevent="openAcl(ns.name)"
-          />
-          <v-btn
-            v-if="ns.permissions.admin && ns.owner !== currentSub"
-            density="compact"
-            size="small"
-            variant="text"
-            @click.prevent="onTakeOwnership(ns.name)"
+          <GatedAction v-slot="{ disabled }" :allowed="ns.permissions.admin" :reason="t('needsAdmin')">
+            <v-btn
+              :aria-label="t('manageAccess')"
+              class="mr-1"
+              density="compact"
+              :disabled="disabled"
+              icon="mdi-shield-account"
+              size="small"
+              :title="t('manageAccess')"
+              variant="text"
+              @click.prevent="openAcl(ns.name)"
+            />
+          </GatedAction>
+          <GatedAction
+            v-if="ns.owner !== currentSub"
+            v-slot="{ disabled }"
+            :allowed="ns.permissions.admin"
+            :reason="t('needsAdmin')"
           >
-            {{ t('takeOwnership') }}
-          </v-btn>
+            <v-btn
+              density="compact"
+              :disabled="disabled"
+              size="small"
+              variant="text"
+              @click.prevent="onTakeOwnership(ns.name)"
+            >
+              {{ t('takeOwnership') }}
+            </v-btn>
+          </GatedAction>
         </template>
       </v-list-item>
     </v-list>
@@ -77,13 +83,16 @@
       <ProseContent class="mb-4" />
     </template>
 
+    <GatedAction v-slot="{ disabled }" :allowed="isAuthenticated()" class="mt-4" :reason="t('needsLogin')">
+      <v-btn color="primary" :disabled="disabled" prepend-icon="mdi-plus" @click="createDialog = true">
+        {{ t('create') }}
+      </v-btn>
+    </GatedAction>
+
+    <!-- Below the button, so logging in or out does not move it. -->
     <v-alert v-if="!isAuthenticated()" class="mt-4" density="compact" type="info" variant="tonal">
       {{ t('hiddenNamespacesNotice') }}
     </v-alert>
-
-    <v-btn class="mt-4" color="primary" prepend-icon="mdi-plus" @click="createDialog = true">
-      {{ t('create') }}
-    </v-btn>
   </v-container>
 
   <v-dialog v-model="createDialog" max-width="400">
@@ -93,13 +102,11 @@
           <v-text-field v-model="newName" autofocus :label="t('name')" variant="outlined" />
           <v-checkbox v-model="newPublicRead" :label="t('publicRead')" />
           <v-checkbox v-model="newBrowsable" :label="t('browsable')" />
-          <v-alert v-if="!isAuthenticated()" density="compact" type="warning">
-            {{ t('loginRequired') }}
-          </v-alert>
+          <MessageLine :text="createError" type="error" />
         </v-card-text>
         <v-card-actions>
           <v-spacer />
-          <v-btn @click="createDialog = false">
+          <v-btn @click="createDialog = false; createError = null">
             {{ t('back') }}
           </v-btn>
           <v-btn color="primary" :disabled="!newName || !isAuthenticated()" type="submit">
@@ -120,7 +127,10 @@ import { api, type Namespace } from '@/api'
 import { getDisplayName, getSubject, isAuthenticated, token } from '@/auth'
 import AclDialog from '@/components/AclDialog.vue'
 import AuthBar from '@/components/AuthBar.vue'
+import GatedAction from '@/components/GatedAction.vue'
+import MessageLine from '@/components/MessageLine.vue'
 import ProseContent from '@/components/ProseContent.vue'
+import { useStatus } from '@/status'
 
 const { t, locale } = useI18n()
 
@@ -133,8 +143,10 @@ watch(uiLocale, (v) => {
 
 const namespaces = ref<Namespace[]>([])
 const loading = ref(false)
-const error = ref<string | null>(null)
+const status = useStatus()
 const createDialog = ref(false)
+/** Why the last create failed, shown in the dialog next to the input. */
+const createError = ref<string | null>(null)
 const newName = ref('')
 const newPublicRead = ref(false)
 const newBrowsable = ref(true)
@@ -169,11 +181,11 @@ function ownerLabel(ns: Namespace): string {
 
 async function load() {
   loading.value = true
-  error.value = null
+  status.clear()
   try {
     namespaces.value = await api.listNamespaces(token.value)
   } catch (error_) {
-    error.value = (error_ as Error).message
+    status.showError((error_ as Error).message)
   } finally {
     loading.value = false
   }
@@ -181,6 +193,7 @@ async function load() {
 
 async function onCreate() {
   if (!newName.value || !token.value) return
+  createError.value = null
   try {
     await api.createNamespace(newName.value, token.value, newPublicRead.value, newBrowsable.value)
     createDialog.value = false
@@ -189,7 +202,7 @@ async function onCreate() {
     newBrowsable.value = true
     await load()
   } catch (error_) {
-    error.value = (error_ as Error).message
+    createError.value = (error_ as Error).message
   }
 }
 
@@ -199,7 +212,7 @@ async function onTakeOwnership(name: string) {
     await api.transferOwnership(name, token.value)
     await load()
   } catch (error_) {
-    error.value = (error_ as Error).message
+    status.showError((error_ as Error).message)
   }
 }
 

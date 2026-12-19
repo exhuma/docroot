@@ -62,9 +62,11 @@
 
     <!-- Expandable body with version/locale selectors -->
     <v-card-text v-if="expanded">
-      <v-alert v-if="fallbackUsed && resolved" class="mb-3" density="compact" type="info">
-        {{ t('fallbackNotice', { locale: resolved.locale }) }}
-      </v-alert>
+      <MessageLine
+        class="mb-3"
+        :text="fallbackUsed && resolved ? t('fallbackNotice', { locale: resolved.locale }) : null"
+        type="info"
+      />
 
       <v-select
         v-model="selectedVersion"
@@ -106,6 +108,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, type ResolveResult, type VersionInfo } from '@/api'
 import { ensureValidToken, token } from '@/auth'
 import BuildMeta from '@/components/BuildMeta.vue'
+import MessageLine from '@/components/MessageLine.vue'
 
 const { t } = useI18n()
 const route = useRoute()

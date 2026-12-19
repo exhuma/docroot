@@ -36,12 +36,11 @@
             :label="t('refLabel')"
             variant="outlined"
           />
-          <v-alert v-if="errorMsg" class="mt-2" type="error">
-            {{ errorMsg }}
-          </v-alert>
-          <v-alert v-if="successMsg" class="mt-2" type="success">
-            {{ successMsg }}
-          </v-alert>
+          <MessageLine
+            class="mt-2"
+            :text="errorMsg ?? successMsg"
+            :type="errorMsg ? 'error' : 'success'"
+          />
         </v-card-text>
         <v-card-actions>
           <v-spacer />
@@ -66,6 +65,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api'
+import MessageLine from '@/components/MessageLine.vue'
 import { guessFromFilename } from '@/filename'
 
 const props = defineProps<{

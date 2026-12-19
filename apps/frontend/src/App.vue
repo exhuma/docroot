@@ -12,11 +12,16 @@
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppFooter from '@/components/AppFooter.vue'
+import { useStatus } from '@/status'
 
 const route = useRoute()
+
+// A message belongs to the page that showed it.
+const { clear } = useStatus()
+watch(() => route.fullPath, clear)
 
 /**
  * True when the current route is the docs viewer.

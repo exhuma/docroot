@@ -498,8 +498,10 @@ Behavior:
 * Locale selector in the documentation overlay, scoped to selected version
 * Refs clearly labeled on the versions they point to
 * Builds shown by their key and upload time, with their refs
-* Upload button visible only if write permission
-* Access management visible only if admin permission
+* Upload enabled only with write permission, access management only
+  with admin permission; otherwise shown disabled, with the reason
+* Errors never move or cover controls: page errors go to an app-wide
+  status bar, dialog errors to a reserved line in the dialog
 * The UI learns the caller's permissions from the API
   (`GET /api/namespaces/{namespace}/permissions` and the namespace
   list), never from the token alone

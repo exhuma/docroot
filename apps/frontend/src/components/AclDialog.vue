@@ -88,9 +88,7 @@
             </tbody>
           </v-table>
 
-          <v-alert v-if="saveError" class="mt-3" density="compact" type="error">
-            {{ saveError }}
-          </v-alert>
+          <MessageLine class="mt-3" :text="saveError" type="error" />
         </template>
 
         <v-progress-circular v-else indeterminate />
@@ -111,6 +109,7 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { type AclRole, api } from '@/api'
 import { token } from '@/auth'
+import MessageLine from '@/components/MessageLine.vue'
 
 const props = defineProps<{
   modelValue: boolean

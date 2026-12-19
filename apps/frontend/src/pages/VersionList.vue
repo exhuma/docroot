@@ -4,18 +4,16 @@
     <v-btn icon="mdi-arrow-left" :to="`/${namespace}`" />
     <v-toolbar-title> {{ namespace }}/{{ project }} — {{ t('versions') }} </v-toolbar-title>
     <v-spacer />
-    <v-btn v-if="permissions.write" prepend-icon="mdi-upload" @click="uploadDialog = true">
-      {{ t('upload') }}
-    </v-btn>
+    <GatedAction v-slot="{ disabled }" :allowed="permissions.write" :reason="t('needsWrite')">
+      <v-btn :disabled="disabled" prepend-icon="mdi-upload" @click="uploadDialog = true">
+        {{ t('upload') }}
+      </v-btn>
+    </GatedAction>
     <AuthBar />
     <v-progress-linear v-if="loading" absolute color="primary" indeterminate location="bottom" />
   </v-app-bar>
 
   <v-container>
-    <v-alert v-if="error" class="mb-4" type="error">
-      {{ error }}
-    </v-alert>
-
     <v-data-table
       :headers="headers"
       hover
@@ -60,14 +58,17 @@
 
       <template #item.actions="{ item }">
         <div class="d-flex justify-end">
-          <v-btn
-            v-if="permissions.write"
-            density="compact"
-            icon="mdi-tag-multiple"
-            size="small"
-            :title="t('manageRefs')"
-            @click="openRefDialog(item)"
-          />
+          <GatedAction v-slot="{ disabled }" :allowed="permissions.write" :reason="t('needsWrite')">
+            <v-btn
+              :aria-label="t('manageRefs')"
+              density="compact"
+              :disabled="disabled"
+              icon="mdi-tag-multiple"
+              size="small"
+              :title="t('manageRefs')"
+              @click="openRefDialog(item)"
+            />
+          </GatedAction>
         </div>
       </template>
 
@@ -104,9 +105,11 @@ import { api, NO_PERMISSIONS, type Permissions, type VersionInfo } from '@/api'
 import { token } from '@/auth'
 import AuthBar from '@/components/AuthBar.vue'
 import BuildKey from '@/components/BuildKey.vue'
+import GatedAction from '@/components/GatedAction.vue'
 import RefManageDialog from '@/components/RefManageDialog.vue'
 import UploadDialog from '@/components/UploadDialog.vue'
 import { formatDateTime } from '@/format'
+import { useStatus } from '@/status'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -116,7 +119,7 @@ const project = route.params.project as string
 const versions = ref<VersionInfo[]>([])
 const permissions = ref<Permissions>(NO_PERMISSIONS)
 const loading = ref(false)
-const error = ref<string | null>(null)
+const status = useStatus()
 const uploadDialog = ref(false)
 const refDialog = ref(false)
 const refDialogVersion = ref('')
@@ -131,14 +134,14 @@ const headers = computed(() => [
 
 async function load() {
   loading.value = true
-  error.value = null
+  status.clear()
   try {
     ;[versions.value, permissions.value] = await Promise.all([
       api.listVersions(namespace, project, token.value),
       api.getPermissions(namespace, token.value),
     ])
   } catch (error_) {
-    error.value = (error_ as Error).message
+    status.showError((error_ as Error).message)
   } finally {
     loading.value = false
   }
