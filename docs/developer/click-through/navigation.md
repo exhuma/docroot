@@ -8,7 +8,8 @@ alice for the whole runbook.
 
 ::::{runbook}
 :::{step} Names become URL names
-Create the namespace `Café Docs`.
+Create the namespace `Café Docs`; confirm the dialog with
+**Enter**.
 
 **Expect:** it is listed as `Café Docs`, and opening it shows
 `/cafe-docs` in the address bar.
@@ -18,15 +19,17 @@ Create the namespace `Café Docs`.
 Create a namespace `cafe docs!` (same URL name, different
 spelling).
 
-**Expect:** an error saying the name is taken; the list still
-holds a single `Café Docs`, created by alice.
+**Expect:** the dialog stays open and says, above its buttons,
+that the name is taken; the buttons do not move and the name you
+typed is kept.  After **Back**, the list still holds a single
+`Café Docs`, created by alice.
 :::
 
 :::{step} Another user cannot claim an existing name
 As carol, create `Cafe Docs`, then log back in as alice and
 open **Manage Access** on `Café Docs`.
 
-**Expect:** carol gets an error; alice still manages the
+**Expect:** carol's create dialog shows the error; alice still manages the
 namespace and its access rules are unchanged.
 :::
 
@@ -53,12 +56,14 @@ versions); a version row links straight to its locales.
 
 :::{step} Versions sort by their scheme
 Create a project `Sorted` with versioning scheme **Semantic
-versioning**.  Upload `ok-1.0.0-en.zip` as `1.0.0`,
-`ok-2.0.0-rc.1-en.zip` as `2.0.0-rc.1` and `ok-10.0.0-en.zip`
-as `10.0.0` (mind the upload limit).
+versioning**.  Upload `ok-1.0.0-en.zip`, `ok-2.0.0-rc.1-en.zip`
+and `ok-10.0.0-en.zip` (mind the upload limit).
 
-**Expect:** the list shows `10.0.0`, `2.0.0-rc.1`, `1.0.0`,
-newest first, not in text order.
+**Expect:** choosing each file fills in its version (`1.0.0`,
+`2.0.0-rc.1`, `10.0.0`) and locale `en`.  The list shows
+`10.0.0`, `2.0.0-rc.1`, `1.0.0`, newest first, not in text order,
+each with the date it was uploaded in the **Built** column, in
+your system's date format.
 :::
 
 :::{step} Several languages of one version

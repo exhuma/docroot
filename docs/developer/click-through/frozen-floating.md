@@ -75,10 +75,11 @@ main B.
 
 :::{step} Promote a build to a second ref
 Open **Manage refs** on the build row and assign the new ref
-`beta`.  The dialog names the build by its key and upload time
-and warns that removing its last ref deletes it.
+`beta`.  The dialog names the build by its key and warns that
+removing its last ref deletes it.
 
-**Expect:** the build row carries `main` and `beta`.
+**Expect:** the dialog closes on **Assign**; the build row carries
+`main` and `beta`.
 :::
 
 :::{step} A new build starts empty
